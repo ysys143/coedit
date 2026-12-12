@@ -1,0 +1,2494 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>__PAGE_TITLE__</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Serif+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #F4F2ED;
+    --surface: #FFFFFF;
+    --panel: #FAF8F4;
+    --ink: #1F1D1A;
+    --ink-2: #57524B;
+    --ink-3: #8C877F;
+    --line: #E6E2DA;
+    --line-soft: #EFECE6;
+    --accent: #2B4C7E;
+    --accent-soft: #EDF1F8;
+    --accent-bd: #C3D3EA;
+    --agree: #B7791F;
+    --agree-soft: #F8F0E1;
+    --cross: #B4483C;
+    --cross-soft: #F9ECEA;
+    --ok: #3F7D58;
+    --ok-soft: #E8F1EB;
+    --font-ui: "IBM Plex Sans KR", "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", -apple-system, sans-serif;
+    --font-read: "Noto Serif KR", "AppleMyungjo", "Batang", Georgia, serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --read-family: var(--font-ui);
+    --read-size: 14.2px;
+    --read-lh: 2.12;
+    --topbar-h: 56px;
+  }
+  body[data-font="serif"] { --read-family: var(--font-read); }
+  body[data-font="gothic"] { --read-family: var(--font-ui); }
+  body[data-size="sm"] { --read-size: 14.2px; --read-lh: 2.12; }
+  body[data-size="md"] { --read-size: 15.2px; --read-lh: 2.0; }
+  body[data-size="lg"] { --read-size: 16.4px; --read-lh: 1.92; }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: var(--font-ui);
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  button, input, textarea { font-family: inherit; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  /* Top Bar */
+  .topbar {
+    height: var(--topbar-h);
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 0 20px;
+    position: relative;
+    z-index: 40;
+  }
+  .tb-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .rail-toggle {
+    display: none;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    align-items: center;
+    gap: 6px;
+  }
+  .brand-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 280px;
+  }
+  .host-chip {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--ink-3);
+    background: var(--bg);
+    border: 1px solid var(--line-soft);
+    border-radius: 5px;
+    padding: 2px 6px;
+    white-space: nowrap;
+  }
+  .sync-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+  .sync-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ok);
+    flex-shrink: 0;
+  }
+  .sync-status.saving .sync-dot { background: var(--agree); }
+  .sync-status.saving { color: var(--agree); }
+  .sync-status.err .sync-dot { background: var(--cross); }
+  .sync-status.err { color: var(--cross); }
+
+  .tb-search {
+    flex: 0 1 340px;
+    width: 340px;
+    height: 36px;
+    background: var(--bg);
+    border: 1px solid var(--line-soft);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px 0 12px;
+    transition: border-color .14s ease, background .14s ease;
+  }
+  .tb-search:focus-within {
+    background: var(--surface);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(43, 76, 126, 0.08);
+  }
+  .tb-search svg { color: var(--ink-3); flex-shrink: 0; }
+  .tb-search input {
+    border: none;
+    background: transparent;
+    width: 100%;
+    font-size: 12.5px;
+    color: var(--ink);
+    outline: none;
+  }
+  .tb-search input::placeholder { color: var(--ink-3); }
+  .kbd-hint {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-3);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 1px 6px;
+    flex-shrink: 0;
+    user-select: none;
+  }
+
+  .tb-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .progress-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 144px;
+  }
+  .progress-wrap.hidden { display: none; }
+  .progress-meta {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .progress-num {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    color: var(--ink);
+    font-size: 12.5px;
+  }
+  .progress-track {
+    width: 100%;
+    height: 3px;
+    background: var(--line);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: var(--ok);
+    border-radius: 99px;
+    width: 0%;
+    transition: width .22s ease;
+  }
+  .tb-divider { width: 1px; height: 20px; background: var(--line); }
+  .tb-divider.hidden { display: none; }
+  .pager { display: inline-flex; align-items: center; gap: 6px; }
+  .pager.hidden { display: none; }
+  .tb-btn {
+    height: 32px;
+    padding: 0 11px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: background .12s ease, border-color .12s ease;
+    white-space: nowrap;
+  }
+  .tb-btn:hover { background: var(--panel); border-color: #D7D2C8; }
+  .tb-btn svg { color: var(--ink-2); }
+  .tb-btn.ghost { border-color: transparent; background: transparent; color: var(--ink-2); }
+  .tb-btn.ghost:hover { background: var(--bg); color: var(--ink); }
+
+  /* 3-Column Grid */
+  .workbench {
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr) 456px;
+    height: calc(100vh - var(--topbar-h));
+    overflow: hidden;
+  }
+
+  /* Left Rail */
+  .rail {
+    background: var(--bg);
+    border-right: 1px solid var(--line);
+    overflow-y: auto;
+    padding: 14px 14px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+  }
+  .rail-group { display: flex; flex-direction: column; gap: 4px; }
+  .rail-group.hidden { display: none; }
+  .rail-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-3);
+    letter-spacing: 0.04em;
+    padding: 0 10px;
+    margin-bottom: 1px;
+  }
+  .rail-list { display: flex; flex-direction: column; gap: 1px; }
+  .rail-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 5.5px 10px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 12.5px;
+    font-weight: 400;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background .12s ease, color .12s ease, border-color .12s ease;
+  }
+  .rail-item:hover { background: rgba(255, 255, 255, 0.65); color: var(--ink); }
+  .rail-item.active {
+    background: var(--surface);
+    border-color: var(--line);
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(31, 29, 26, 0.04);
+  }
+  .rail-item-txt {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+    min-width: 0;
+  }
+  .rail-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .rail-cnt {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .rail-item.active .rail-cnt { color: var(--ink-2); }
+  .rail-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5.5px 10px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+    cursor: pointer;
+    border-radius: 7px;
+    user-select: none;
+  }
+  .rail-check:hover { background: rgba(255, 255, 255, 0.55); color: var(--ink); }
+  .rail-check input[type="checkbox"] {
+    width: 14px;
+    height: 14px;
+    accent-color: var(--accent);
+    margin: 0;
+    cursor: pointer;
+  }
+
+  /* Center Manuscript */
+  .manuscript-pane {
+    background: var(--surface);
+    overflow-y: auto;
+    scroll-behavior: smooth;
+  }
+  .article {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 28px 46px 110px 60px;
+  }
+  .doc-eyebrow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12px;
+    margin-bottom: 18px;
+    padding-left: 2px;
+    flex-wrap: wrap;
+  }
+  .eyebrow-path { display: inline-flex; align-items: center; gap: 8px; }
+  .eyebrow-sec { color: var(--accent); font-weight: 600; }
+  .eyebrow-sep, .eyebrow-sub { color: var(--ink-3); }
+  .read-controls { display: inline-flex; align-items: center; gap: 8px; }
+  .mini-seg {
+    display: inline-flex;
+    align-items: center;
+    background: var(--bg);
+    border: 1px solid var(--line-soft);
+    border-radius: 6px;
+    padding: 2px;
+    gap: 1px;
+  }
+  .mini-seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--ink-3);
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2.5px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    line-height: 1.3;
+    transition: background .12s ease, color .12s ease;
+  }
+  .mini-seg-btn:hover { color: var(--ink); }
+  .mini-seg-btn.active {
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(31, 29, 26, 0.07);
+  }
+  .mini-seg-btn[data-font-btn="serif"] { font-family: var(--font-read); }
+  .mini-seg-btn[data-font-btn="gothic"] { font-family: var(--font-ui); }
+
+  hr.rule { border: none; border-top: 1px solid var(--line); margin: 26px 0; width: 48px; }
+
+  .blk {
+    position: relative;
+    margin-bottom: 20px;
+    scroll-margin-top: 28px;
+    border-radius: 6px;
+    transition: opacity .15s ease;
+  }
+  .margin-cnt {
+    position: absolute;
+    left: -38px;
+    top: 4px;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 5px;
+    border-radius: 999px;
+    border: none;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+  }
+  .margin-cnt:hover { background: #DFE8F5; }
+  .margin-cnt.zero { background: var(--ok-soft); color: var(--ok); }
+  .margin-cnt.hidden { display: none; }
+
+  .blk.p-checked { border-left: 2px solid var(--ok); padding-left: 14px; margin-left: -16px; }
+  body.dim-done .blk.p-checked { opacity: 0.42; }
+  body.dim-done .sent.s-checked { opacity: 0.45; }
+  .blk.p-concern { border-left: 2px solid var(--cross); padding-left: 14px; margin-left: -16px; }
+
+  .blk h1 {
+    font-family: var(--read-family);
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.44;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    margin: 22px 0 12px;
+    word-break: keep-all;
+  }
+  .blk h2 {
+    font-family: var(--read-family);
+    font-size: 17.5px;
+    font-weight: 700;
+    line-height: 1.46;
+    letter-spacing: -0.015em;
+    color: var(--ink);
+    margin: 32px 0 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line-soft);
+    word-break: keep-all;
+  }
+  .blk h3 {
+    font-family: var(--read-family);
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.5;
+    color: var(--ink);
+    margin: 22px 0 8px;
+    word-break: keep-all;
+  }
+  .blk p, .blk-li .li-body, .blk-quote .quote-body {
+    font-family: var(--read-family);
+    margin: 0;
+    font-size: var(--read-size);
+    line-height: var(--read-lh);
+    letter-spacing: -0.005em;
+    color: var(--ink);
+    word-break: keep-all;
+  }
+  .blk-li { padding-left: 16px; }
+  .blk-li .li-bullet {
+    position: absolute;
+    left: 2px;
+    top: 0;
+    color: var(--ink-3);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: var(--read-lh);
+  }
+  .blk-quote {
+    background: var(--panel);
+    border-left: 3px solid var(--line);
+    padding: 10px 14px;
+    border-radius: 0 6px 6px 0;
+    color: var(--ink-2);
+  }
+  .blk-fn {
+    background: var(--panel);
+    border-left: 2px solid var(--line);
+    padding: 10px 14px;
+    border-radius: 0 6px 6px 0;
+    font-family: var(--read-family);
+    font-size: 13px;
+    line-height: 1.88;
+    color: var(--ink-2);
+    word-break: keep-all;
+  }
+  .blk-code pre {
+    margin: 0;
+    padding: 12px 14px;
+    background: var(--panel);
+    border: 1px solid var(--line-soft);
+    border-radius: 7px;
+    font-family: var(--font-mono);
+    font-size: 12.2px;
+    line-height: 1.65;
+    overflow-x: auto;
+    color: var(--ink);
+  }
+
+  /* Sentences & Highlights */
+  .sent { border-radius: 4px; cursor: pointer; transition: background .12s ease; padding: 1px 0; }
+  .sent:hover { background: rgba(31, 29, 26, 0.04); }
+  .sent.s-selected {
+    display: inline;
+    background: var(--accent-soft);
+    box-shadow: inset 0 -1.5px 0 rgba(43, 76, 126, 0.28);
+    padding: 2px 3px;
+    border-radius: 3px;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+  .sent.s-edited { background: #EFF7F2; border-bottom: 1.5px solid #8AB89B; }
+  .sent.s-edited.s-resolved { background: transparent; border-bottom: 1px solid var(--line); }
+  .sent.s-checked:not(.s-concern):not(.s-edited) { border-bottom: 1px solid #D9D5CC; }
+  .sent.s-concern { background: var(--cross-soft); box-shadow: inset 0 -1.5px 0 var(--cross); }
+  .sent.s-selected.s-edited { background: var(--accent-soft); }
+
+  .sent-badges { display: inline-flex; gap: 3px; margin-left: 4px; vertical-align: middle; }
+  .s-tag {
+    font-family: var(--font-ui);
+    font-size: 10px;
+    font-weight: 600;
+    padding: 0 5px;
+    border-radius: 4px;
+    line-height: 1.6;
+    display: inline-block;
+  }
+  .s-tag.t-edit { background: var(--ok-soft); color: var(--ok); }
+  .s-tag.t-edit-res { background: var(--bg); color: var(--ink-3); }
+  .s-tag.t-chk { background: var(--bg); color: var(--ink-3); }
+  .s-tag.t-con { background: var(--cross-soft); color: var(--cross); }
+  .s-tag.t-wait { background: var(--accent-soft); color: var(--accent); }
+
+  mark.hl {
+    background: transparent;
+    color: inherit;
+    padding: 0 0 1px;
+    border-radius: 2px;
+    cursor: pointer;
+    border-bottom: 1.5px dotted var(--hl-color, var(--accent));
+    transition: background .12s ease, border-color .12s ease;
+  }
+  mark.hl:hover { background: rgba(31, 29, 26, 0.05); }
+  mark.hl.hl-cons { border-bottom: 2px solid var(--agree); background: rgba(183, 121, 31, 0.07); }
+  mark.hl.hl-pri { border-bottom: 2px solid var(--cross); background: rgba(180, 72, 60, 0.07); }
+  mark.hl.hl-resolved { background: transparent !important; border-bottom: 1px solid #DDD9D0 !important; }
+  mark.hl.dimmed { background: transparent !important; border-bottom: none !important; }
+
+  .para-override-slot { display: none; }
+  .para-override-slot.active {
+    display: block;
+    background: #F4F9F6;
+    border: 1px solid #CBE0D2;
+    border-left: 3px solid var(--ok);
+    border-radius: 6px;
+    padding: 11px 14px;
+    font-family: var(--read-family);
+    font-size: var(--read-size);
+    line-height: var(--read-lh);
+    margin-bottom: 6px;
+    cursor: pointer;
+    word-break: keep-all;
+  }
+  .para-override-hdr {
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ok);
+    margin-bottom: 5px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .para-sents.hidden-by-override { display: none; }
+
+  .para-bar {
+    margin-top: 6px;
+    padding-top: 3px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+  .para-bar.no-anns { opacity: 0.28; transition: opacity .15s ease; }
+  .blk:hover .para-bar.no-anns, .blk.p-selected .para-bar.no-anns { opacity: 1; }
+  .para-meta-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .para-meta-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+  .loc-tag { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
+  .para-summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .sum-dot-btn {
+    border: none;
+    background: transparent;
+    padding: 1px 4px;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11.5px;
+    color: var(--ink-2);
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+  }
+  .sum-dot-btn:hover { background: var(--bg); color: var(--ink); }
+  .sum-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .sum-res { font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .ghost-btn {
+    border: none;
+    background: transparent;
+    color: var(--ink-3);
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 2px 6px;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .ghost-btn:hover { background: var(--bg); color: var(--ink); }
+  .p-chk-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--ink-3);
+    cursor: pointer;
+    font-size: 11.5px;
+    font-weight: 500;
+    user-select: none;
+  }
+  .p-chk-wrap:hover { color: var(--ink); }
+  .p-chk-wrap input { width: 13px; height: 13px; accent-color: var(--ok); margin: 0; cursor: pointer; }
+
+  .tbl-wrap { overflow-x: auto; max-width: 100%; margin: 14px 0 22px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.8px; line-height: 1.6; }
+  th, td { border: 1px solid var(--line); padding: 7px 10px; vertical-align: top; text-align: left; word-break: keep-all; }
+  th { background: var(--panel); font-weight: 600; color: var(--ink); }
+  .row-pills-tr td { background: #FCFBFA; padding: 4px 10px; border-top: none; }
+  .row-pills-tr .para-bar { margin-top: 0; padding-top: 0; }
+
+  /* Right Inspector */
+  .inspector {
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .inspector-tabs {
+    height: 44px;
+    flex-shrink: 0;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: stretch;
+    gap: 22px;
+    padding: 0 20px;
+  }
+  .itab {
+    border: none;
+    background: transparent;
+    padding: 0;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-3);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .itab:hover { color: var(--ink-2); }
+  .itab.active { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
+  .itab.hidden { display: none; }
+  .inspector-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 20px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .ctx-block { display: flex; flex-direction: column; gap: 7px; }
+  .ctx-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .seg-ctrl { display: inline-flex; background: #ECE9E3; border-radius: 7px; padding: 3px; gap: 2px; }
+  .seg-btn { border: none; background: transparent; padding: 4px 10px; font-size: 12px; font-weight: 500; border-radius: 5px; cursor: pointer; color: var(--ink-2); }
+  .seg-btn.active { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+  .chk-toggle {
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink-2);
+    border-radius: 7px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .chk-toggle:hover { border-color: #D2CDC2; color: var(--ink); }
+  .chk-toggle .chk-sq { width: 13px; height: 13px; border-radius: 3px; border: 1.3px solid var(--ink-3); display: inline-flex; align-items: center; justify-content: center; }
+  .chk-toggle.on { background: var(--ok-soft); border-color: #BCD6C5; color: var(--ok); font-weight: 600; }
+  .chk-toggle.on .chk-sq { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .ctx-meta { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--ink-3); }
+  .ctx-meta code { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-3); }
+
+  .sec-block { display: flex; flex-direction: column; gap: 10px; }
+  .sec-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .sec-title { font-size: 11.5px; font-weight: 600; color: var(--ink-3); letter-spacing: 0.03em; }
+  .sec-stat { font-family: var(--font-mono); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .sec-stat.open { color: var(--agree); }
+  .sec-stat.done { color: var(--ok); }
+
+  /* Step 1: Model Critiques */
+  .crit-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .crit-card.card-resolved { background: #FBFBF9; border-color: var(--line-soft); }
+  .crit-card.card-resolved.collapsed { padding: 9px 12px; gap: 0; }
+  .crit-card.card-resolved.collapsed .crit-body-wrap { display: none; }
+  .crit-card.card-resolved .crit-body-wrap { opacity: 0.7; }
+  .crit-expand-btn { border: none; background: transparent; color: var(--ink-3); font-size: 11px; padding: 2px 5px; border-radius: 4px; cursor: pointer; flex-shrink: 0; }
+  .crit-expand-btn:hover { background: var(--bg); color: var(--ink); }
+  .crit-top { display: flex; align-items: center; gap: 8px; }
+  .code-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    flex-shrink: 0;
+    background: var(--bg);
+    color: var(--ink-2);
+  }
+  .code-badge .cdot { width: 6px; height: 6px; border-radius: 50%; }
+  .crit-cat { font-size: 13px; font-weight: 600; color: var(--ink); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .res-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink-2);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    flex-shrink: 0;
+    user-select: none;
+  }
+  .res-pill:hover { border-color: #CFCAC0; color: var(--ink); }
+  .res-pill input { display: none; }
+  .res-pill .res-sq { width: 11px; height: 11px; border-radius: 3px; border: 1.2px solid var(--ink-3); display: inline-flex; align-items: center; justify-content: center; }
+  .res-pill.on { background: var(--ok-soft); border-color: transparent; color: var(--ok); font-weight: 600; }
+  .res-pill.on .res-sq { border: none; background: transparent; color: var(--ok); }
+
+  .crit-body-wrap { display: flex; flex-direction: column; gap: 10px; }
+  .crit-submodel { display: flex; flex-direction: column; gap: 9px; }
+  .crit-submodel + .crit-submodel { padding-top: 11px; border-top: 1px solid var(--line-soft); }
+  .model-line { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-2); }
+  .model-line .sep-dot { width: 3px; height: 3px; border-radius: 50%; background: var(--ink-3); }
+  .model-line .sev-txt { color: var(--ink-3); }
+  .model-line .sev-txt.sev-high { color: var(--cross); font-weight: 500; }
+  .quoted-phrase { border-left: 2px solid var(--accent); padding: 2px 0 2px 12px; display: flex; flex-direction: column; gap: 3px; }
+  .quoted-lbl { font-size: 11px; color: var(--ink-3); }
+  .quoted-txt { font-family: var(--read-family); font-size: 13.8px; font-weight: 600; line-height: 1.62; color: var(--ink); word-break: keep-all; }
+  .crit-reason { font-size: 12.5px; line-height: 1.7; color: var(--ink-2); word-break: keep-all; }
+  .sug-box { background: #F5F8FC; border: 1px solid #D7E1F0; border-radius: 6px; padding: 9px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .sug-lbl { font-size: 11px; font-weight: 600; color: var(--accent); }
+  .sug-txt { font-family: var(--read-family); font-size: 13.2px; font-weight: 500; line-height: 1.72; color: var(--ink); word-break: keep-all; }
+  .crit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 2px; }
+  .btn-quick-apply {
+    height: 28px; padding: 0 11px; border-radius: 6px;
+    border: 1px solid var(--accent-bd); background: var(--accent-soft); color: var(--accent);
+    font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+  }
+  .btn-quick-apply:hover { background: #E1EAF6; }
+  .btn-load-ed {
+    height: 28px; padding: 0 11px; border-radius: 6px;
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink-2);
+    font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+  }
+  .btn-load-ed:hover { background: var(--panel); color: var(--ink); }
+
+  /* Step 2: Agent Conversation */
+  .disc-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 11px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .disc-card.concern-on { border-color: #DDB9B4; }
+  .ask-composer { display: flex; flex-direction: column; gap: 8px; }
+  .ask-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--panel);
+    padding: 6px 8px 6px 10px;
+    transition: border-color .14s ease, background .14s ease, box-shadow .14s ease;
+  }
+  .ask-row:focus-within { background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 3px rgba(43, 76, 126, 0.08); }
+  textarea.con-area {
+    flex: 1; width: 100%; min-height: 24px; max-height: 140px; border: none; padding: 3px 0;
+    font-size: 12.5px; line-height: 1.55; resize: none; color: var(--ink); background: transparent; outline: none;
+  }
+  textarea.con-area::placeholder { color: var(--ink-3); }
+  .btn-send-op {
+    height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--surface); color: var(--ink); font-size: 11.5px; font-weight: 600;
+    display: inline-flex; align-items: center; gap: 5px; cursor: pointer; flex-shrink: 0;
+  }
+  .btn-send-op:hover { background: var(--accent-soft); border-color: var(--accent-bd); color: var(--accent); }
+  .btn-send-op:disabled { opacity: 0.5; cursor: not-allowed; }
+  .ask-extras { display: none; flex-direction: column; gap: 7px; }
+  .ask-composer.expanded .ask-extras { display: flex; }
+  .ask-extras-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--ink-3); }
+  .reason-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .rchip { border: 1px solid var(--line); background: var(--panel); color: var(--ink-2); border-radius: 999px; padding: 2.5px 8px; font-size: 11px; cursor: pointer; }
+  .rchip:hover { background: var(--bg); color: var(--ink); }
+  .worry-pill { border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); border-radius: 5px; padding: 2.5px 8px; font-size: 11px; font-weight: 500; cursor: pointer; flex-shrink: 0; }
+  .worry-pill:hover { border-color: #CFCAC0; color: var(--ink); }
+  .worry-pill.on { background: var(--cross-soft); border-color: #DFB5B0; color: var(--cross); font-weight: 600; }
+  .disc-badge { font-family: var(--font-mono); font-size: 10.5px; padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .thread-list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
+  .tmsg { border-radius: 7px; padding: 8px 10px; font-size: 12.2px; line-height: 1.6; word-break: keep-all; }
+  .tmsg.m-user { background: var(--panel); border: 1px solid var(--line); align-self: flex-end; width: 94%; }
+  .tmsg.m-agent { background: #F5F8FC; border: 1px solid #D7E1F0; align-self: flex-start; width: 96%; }
+  .tmsg.m-typing { background: var(--panel); border: 1px dashed var(--ink-3); color: var(--ink-2); font-weight: 600; animation: pulseTyping 1.2s ease-in-out infinite; }
+  @keyframes pulseTyping { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+  .tmsg-hdr { font-size: 10.5px; font-weight: 600; color: var(--ink-3); margin-bottom: 3px; display: flex; justify-content: space-between; }
+  .agent-prop { margin-top: 7px; padding: 8px 10px; background: var(--surface); border: 1px solid #D7E1F0; border-radius: 6px; color: var(--ink); }
+  .agent-prop-lbl { font-size: 10.5px; font-weight: 600; color: var(--accent); margin-bottom: 3px; }
+  .agent-prop-txt { font-family: var(--read-family); font-size: 13px; line-height: 1.7; }
+
+  /* Step 3: My Revision & Confirm */
+  .diff-stats { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .ds-del { color: var(--cross); font-weight: 600; }
+  .ds-add { color: var(--ok); font-weight: 600; }
+  .ds-unsaved { font-family: var(--font-ui); color: var(--agree); font-weight: 500; }
+  .ds-saved { font-family: var(--font-ui); color: var(--ok); font-weight: 500; }
+  .ds-clean { font-family: var(--font-ui); color: var(--ink-3); }
+
+  .editor-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+    transition: border-color .14s ease, box-shadow .14s ease;
+  }
+  .editor-card:focus-within, .editor-card.dirty { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(43, 76, 126, 0.08); }
+  .editor-card.committed { border-color: #C4DBC9; background: #FCFDFC; cursor: text; }
+  .editor-card.committed:hover { border-color: #9FC4A8; }
+  .diff-preview {
+    padding: 11px 13px;
+    font-family: var(--read-family);
+    font-size: 13.8px;
+    line-height: 1.88;
+    color: var(--ink);
+    word-break: keep-all;
+    border-bottom: 1px dashed var(--line);
+    background: #FDFCFA;
+  }
+  .editor-card.committed .diff-preview { border-bottom: none; background: transparent; }
+  .diff-preview.hidden { display: none; }
+  .diff-lbl { font-family: var(--font-ui); font-size: 10.5px; font-weight: 600; color: var(--ink-3); margin-bottom: 4px; letter-spacing: 0.02em; }
+  .diff-del { background: #FBE9E7; color: #9E342A; text-decoration: line-through; padding: 1px 3px; border-radius: 3px; margin-right: 2px; }
+  .diff-ins { background: #E4F2E8; color: #2B6644; text-decoration: none; padding: 1px 3px; border-radius: 3px; font-weight: 500; }
+  textarea.ed-area {
+    display: block; width: 100%; min-height: 76px; border: none; padding: 11px 13px;
+    font-family: var(--read-family); font-size: 13.8px; line-height: 1.88;
+    color: var(--ink); background: var(--surface); resize: vertical; outline: none; word-break: keep-all;
+  }
+  .ed-foot-idle { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--ink-3); }
+  .ed-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ed-actions.hidden, .ed-foot-idle.hidden { display: none; }
+  .btn-commit { height: 31px; padding: 0 13px; border: none; border-radius: 6px; background: var(--ink); color: #FFFFFF; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .btn-commit:hover { background: #33302B; }
+  .btn-secondary { height: 31px; padding: 0 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 500; cursor: pointer; }
+  .btn-secondary:hover { background: var(--panel); }
+  .btn-next-flow { height: 31px; padding: 0 11px; border: 1px solid var(--accent-bd); border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; cursor: pointer; }
+  .btn-next-flow:hover { background: #E1EAF6; }
+  .btn-revert { margin-left: auto; height: 31px; padding: 0 8px; border: none; border-radius: 6px; background: transparent; color: var(--ink-3); font-size: 12px; font-weight: 500; cursor: pointer; }
+  .btn-revert:hover { color: var(--ink); background: rgba(31, 29, 26, 0.05); }
+
+  /* List & My Work Tabs */
+  .list-stack { display: flex; flex-direction: column; gap: 8px; }
+  .list-item { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; cursor: pointer; }
+  .list-item:hover { border-color: #CFCAC0; }
+  .list-item.active { border-color: var(--accent); background: #F8FAFD; }
+  .list-item.item-resolved { background: #FBFBF9; border-color: var(--line-soft); opacity: 0.68; }
+  .list-item.item-resolved .list-txt { text-decoration: line-through; color: var(--ink-3); }
+  .list-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; }
+  .list-left { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+  .list-res-chk { width: 13px; height: 13px; accent-color: var(--ok); cursor: pointer; margin: 0; }
+  .list-txt { font-size: 12.2px; line-height: 1.5; color: var(--ink-2); word-break: keep-all; }
+  .work-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .ws-card { border: 1px solid var(--line); border-radius: 8px; padding: 9px 6px; text-align: center; background: var(--surface); cursor: pointer; }
+  .ws-card:hover { border-color: #CFCAC0; }
+  .ws-card.active { border-color: var(--ink); box-shadow: 0 1px 3px rgba(31, 29, 26, 0.08); }
+  .ws-num { font-family: var(--font-mono); font-size: 17px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+  .ws-lbl { font-size: 11px; color: var(--ink-3); font-weight: 500; margin-top: 2px; }
+  .empty-note { font-size: 12.5px; color: var(--ink-3); line-height: 1.6; padding: 6px 2px; word-break: keep-all; }
+
+  @media (max-width: 1240px) {
+    .workbench { grid-template-columns: 204px minmax(0, 1fr) 416px; }
+    .tb-search { width: 240px; flex-basis: 240px; }
+    .article { padding: 24px 32px 96px 48px; }
+  }
+  @media (max-width: 980px) {
+    .rail-toggle { display: inline-flex; }
+    .workbench { grid-template-columns: minmax(0, 1fr) 390px; }
+    .rail {
+      position: fixed; top: var(--topbar-h); left: 0; bottom: 0; width: 240px; z-index: 60;
+      transform: translateX(-100%); transition: transform .18s ease; box-shadow: 4px 0 18px rgba(0, 0, 0, 0.08);
+    }
+    .rail.drawer-open { transform: translateX(0); }
+    .tb-search { width: 190px; flex-basis: 190px; }
+    .progress-wrap, .tb-divider, .host-chip { display: none; }
+  }
+  @media (max-width: 760px) {
+    body { overflow: auto; }
+    .workbench { display: block; height: auto; overflow: visible; }
+    .manuscript-pane, .inspector { overflow: visible; height: auto; }
+    .inspector { border-left: none; border-top: 1px solid var(--line); }
+    .tb-search { display: none; }
+    .article { padding: 20px 18px 40px 36px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="tb-left">
+    <button type="button" class="rail-toggle" id="railToggleBtn">목차·필터</button>
+    <span class="brand-title" id="brandTitle">__BRAND_TITLE__</span>
+    <span class="host-chip" id="hostChip">__HOST_LABEL__</span>
+    <span id="syncPill" class="sync-status"><span class="sync-dot"></span><span id="syncText">연결 대기</span></span>
+  </div>
+
+  <label class="tb-search" for="q">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+    <input id="q" type="search" placeholder="키워드·줄번호 검색" autocomplete="off" />
+    <span class="kbd-hint">&#8984;K</span>
+  </label>
+
+  <div class="tb-right">
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-meta">
+        <span>해소</span>
+        <span class="progress-num" id="resCount">0 / 0</span>
+        <span>&middot;</span>
+        <span id="visCount">표시 0건</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    </div>
+    <div class="tb-divider" id="tbDivider"></div>
+    <div class="pager" id="pagerWrap">
+      <button type="button" class="tb-btn" id="prevBtn" title="이전 지적">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+        <span>이전</span>
+      </button>
+      <button type="button" class="tb-btn" id="nextBtn" title="다음 지적">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        <span>다음</span>
+      </button>
+    </div>
+    <button type="button" class="tb-btn ghost" id="syncNowBtn" title="서버 최신 상태 불러오기">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+      <span>동기화</span>
+    </button>
+  </div>
+</header>
+
+<div class="workbench">
+  <nav class="rail" id="leftRail" aria-label="목차 및 필터">
+    <div class="rail-group" id="outlineGroup">
+      <div class="rail-label">목차</div>
+      <div class="rail-list" id="outlineList">__NAV_HTML__</div>
+    </div>
+
+    <div class="rail-group" id="sourceGroup">
+      <div class="rail-label">리뷰어 출처</div>
+      <div class="rail-list" id="sourceFilterList"></div>
+    </div>
+
+    <div class="rail-group" id="catGroup">
+      <div class="rail-label">유형</div>
+      <div class="rail-list" id="catFilterList"></div>
+    </div>
+
+    <div class="rail-group">
+      <div class="rail-label">보기</div>
+      <div class="rail-list">
+        <label class="rail-check" id="onlyOpenWrap"><input type="checkbox" id="onlyOpenChk" /><span>미해소만</span></label>
+        <label class="rail-check"><input type="checkbox" id="dimDoneChk" /><span>완료 흐리게</span></label>
+      </div>
+    </div>
+  </nav>
+
+  <main class="manuscript-pane" id="manuscriptPane">
+    <article class="article" id="paper">
+      <div class="doc-eyebrow" id="docEyebrow">
+        <div class="eyebrow-path">
+          <span class="eyebrow-sec" id="eyebrowSec">문서</span>
+          <span class="eyebrow-sep">/</span>
+          <span class="eyebrow-sub" id="eyebrowSub">__DOC_NAME__</span>
+        </div>
+        <div class="read-controls" aria-label="본문 서체 및 크기 설정">
+          <div class="mini-seg" role="group" aria-label="서체 선택">
+            <button type="button" class="mini-seg-btn" data-font-btn="gothic">고딕</button>
+            <button type="button" class="mini-seg-btn" data-font-btn="serif">명조</button>
+          </div>
+          <div class="mini-seg" role="group" aria-label="글자 크기 선택">
+            <button type="button" class="mini-seg-btn" data-size-btn="sm">작게</button>
+            <button type="button" class="mini-seg-btn" data-size-btn="md">보통</button>
+            <button type="button" class="mini-seg-btn" data-size-btn="lg">크게</button>
+          </div>
+        </div>
+      </div>
+      __DOC_BLOCKS__
+    </article>
+  </main>
+
+  <aside class="inspector">
+    <div class="inspector-tabs">
+      <button type="button" class="itab active" id="tabWork">협업 편집</button>
+      <button type="button" class="itab" id="tabList">지적 목록 (<span id="listCnt">0</span>)</button>
+      <button type="button" class="itab" id="tabMine">내 작업 (<span id="mineCnt">0</span>)</button>
+    </div>
+    <div class="inspector-body" id="panelBody"></div>
+  </aside>
+</div>
+
+<script>
+const COEDIT_CONFIG = __CONFIG_JSON__;
+const ANNS = __ANNS_JSON__;
+const ANN_MAP = Object.fromEntries(ANNS.map(a => [a.id, a]));
+const SENTS = __SENTS_JSON__;
+const PARAS = __PARAS_JSON__;
+const REVIEWERS = COEDIT_CONFIG.reviewers || [];
+const REVIEWER_MAP = Object.fromEntries(REVIEWERS.map(r => [r.id, r]));
+const CATEGORY_LABELS = COEDIT_CONFIG.categories || {};
+const REASON_CHIPS = (COEDIT_CONFIG.ui && COEDIT_CONFIG.ui.reason_chips) || [
+  '논리·근거 재검토', '용어·표현 고민', '주어·호응 애매', '삭제·축약 고민', '독자 질문 대비', '원래 의도 유지 필요'
+];
+const HAS_ANNS = ANNS.length > 0;
+const UI_STORAGE_KEY = 'coedit_ui_' + (COEDIT_CONFIG.session_key || 'default');
+
+let userState = { sentences: {}, paragraphs: {}, annotations: {}, threads: {} };
+let pollTimer = null;
+let discOpenMap = {};
+let expandedCritMap = {};
+let editingUnitMap = {};
+let ui = {
+  preset: 'all',
+  cat: 'all',
+  query: '',
+  onlyOpen: false,
+  dimDone: false,
+  readFont: (COEDIT_CONFIG.ui && COEDIT_CONFIG.ui.default_font) || 'gothic',
+  readSize: (COEDIT_CONFIG.ui && COEDIT_CONFIG.ui.default_size) || 'sm',
+  tab: 'work',
+  mineFilter: 'all',
+  mode: 'sentence',
+  selectedSid: '',
+  selectedLoc: '',
+  selectedAnnIds: [],
+  cursorIdx: 0,
+  scrollTop: 0,
+  visibleList: []
+};
+
+const ICON_CHECK = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+const ICON_INSERT = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></svg>';
+const ICON_SEND = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>';
+
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function reviewerColor(rid) {
+  return (REVIEWER_MAP[rid] && REVIEWER_MAP[rid].color) || '#2B4C7E';
+}
+function reviewerLabel(rid) {
+  return (REVIEWER_MAP[rid] && REVIEWER_MAP[rid].label) || rid;
+}
+function catLabel(c) {
+  return CATEGORY_LABELS[c] || c || '일반 검토';
+}
+function hexTint(hex, alpha) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return 'rgba(43, 76, 126, ' + alpha + ')';
+  const v = parseInt(m[1], 16);
+  return `rgba(${(v >> 16) & 255}, ${(v >> 8) & 255}, ${v & 255}, ${alpha})`;
+}
+function annAccentColor(a) {
+  if (a.consensus) return a.is_priority ? '#B4483C' : '#B7791F';
+  return reviewerColor((a.sources && a.sources[0]) || '');
+}
+function badgeStyleAttr(a) {
+  const col = annAccentColor(a);
+  return `background:${hexTint(col, 0.12)};color:${col}`;
+}
+
+function buildDynamicRailFilters() {
+  if (!HAS_ANNS) {
+    document.getElementById('sourceGroup')?.classList.add('hidden');
+    document.getElementById('catGroup')?.classList.add('hidden');
+    document.getElementById('progressWrap')?.classList.add('hidden');
+    document.getElementById('tbDivider')?.classList.add('hidden');
+    document.getElementById('pagerWrap')?.classList.add('hidden');
+    document.getElementById('onlyOpenWrap')?.classList.add('hidden');
+    document.getElementById('tabList')?.classList.add('hidden');
+    return;
+  }
+
+  const srcList = document.getElementById('sourceFilterList');
+  const nAll = ANNS.length;
+  const nPri = ANNS.filter(a => a.is_priority).length;
+  const nCons = ANNS.filter(a => a.consensus).length;
+
+  let sHtml = `<button type="button" class="rail-item active" data-preset="all">
+    <span class="rail-dot" style="background:var(--ink)"></span><span class="rail-item-txt">전체</span><span class="rail-cnt">${nAll}</span>
+  </button>`;
+  if (nPri > 0) {
+    sHtml += `<button type="button" class="rail-item" data-preset="priority">
+      <span class="rail-dot" style="background:var(--cross)"></span><span class="rail-item-txt">최우선</span><span class="rail-cnt">${nPri}</span>
+    </button>`;
+  }
+  if (nCons > 0) {
+    sHtml += `<button type="button" class="rail-item" data-preset="consensus">
+      <span class="rail-dot" style="background:var(--agree)"></span><span class="rail-item-txt">복수 모델 합의</span><span class="rail-cnt">${nCons}</span>
+    </button>`;
+  }
+  for (const r of REVIEWERS) {
+    const cnt = ANNS.filter(a => (a.sources || []).includes(r.id)).length;
+    if (cnt === 0) continue;
+    sHtml += `<button type="button" class="rail-item" data-preset="rev:${esc(r.id)}">
+      <span class="rail-dot" style="background:${esc(r.color)}"></span><span class="rail-item-txt">${esc(r.label)}</span><span class="rail-cnt">${cnt}</span>
+    </button>`;
+  }
+  srcList.innerHTML = sHtml;
+
+  const cats = [...new Set(ANNS.flatMap(a => a.categories || [a.category]).filter(Boolean))];
+  const catList = document.getElementById('catFilterList');
+  if (cats.length <= 1) {
+    document.getElementById('catGroup')?.classList.add('hidden');
+  } else {
+    let cHtml = `<button type="button" class="rail-item active" data-cat="all"><span class="rail-item-txt">전체</span></button>`;
+    for (const c of cats) {
+      cHtml += `<button type="button" class="rail-item" data-cat="${esc(c)}"><span class="rail-item-txt">${esc(catLabel(c))}</span></button>`;
+    }
+    catList.innerHTML = cHtml;
+  }
+
+  document.querySelectorAll('[data-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      ui.preset = btn.dataset.preset;
+      applyFilters();
+      saveUiState();
+    });
+  });
+  document.querySelectorAll('[data-cat]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-cat]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      ui.cat = btn.dataset.cat;
+      applyFilters();
+      saveUiState();
+    });
+  });
+}
+
+function saveUiState() {
+  try {
+    const mp = document.getElementById('manuscriptPane');
+    localStorage.setItem(UI_STORAGE_KEY, JSON.stringify({
+      preset: ui.preset, cat: ui.cat, query: ui.query,
+      onlyOpen: ui.onlyOpen, dimDone: ui.dimDone,
+      readFont: ui.readFont, readSize: ui.readSize,
+      tab: ui.tab, mineFilter: ui.mineFilter, mode: ui.mode,
+      selectedSid: ui.selectedSid, selectedLoc: ui.selectedLoc,
+      selectedAnnIds: ui.selectedAnnIds, scrollTop: mp ? mp.scrollTop : 0
+    }));
+  } catch (_) {}
+}
+
+function restoreUiState() {
+  try {
+    const raw = localStorage.getItem(UI_STORAGE_KEY);
+    if (!raw) return false;
+    const saved = JSON.parse(raw);
+    if (saved.preset) ui.preset = saved.preset;
+    if (saved.cat) ui.cat = saved.cat;
+    if (typeof saved.query === 'string') ui.query = saved.query;
+    if (typeof saved.onlyOpen === 'boolean') ui.onlyOpen = saved.onlyOpen;
+    if (typeof saved.dimDone === 'boolean') ui.dimDone = saved.dimDone;
+    if (saved.readFont === 'gothic' || saved.readFont === 'serif') ui.readFont = saved.readFont;
+    if (['sm', 'md', 'lg'].includes(saved.readSize)) ui.readSize = saved.readSize;
+    if (saved.tab && (HAS_ANNS || saved.tab !== 'list')) ui.tab = saved.tab;
+    if (saved.mineFilter) ui.mineFilter = saved.mineFilter;
+    if (saved.mode) ui.mode = saved.mode;
+    if (saved.selectedSid && SENTS[saved.selectedSid]) ui.selectedSid = saved.selectedSid;
+    if (saved.selectedLoc && PARAS[saved.selectedLoc]) ui.selectedLoc = saved.selectedLoc;
+    if (Array.isArray(saved.selectedAnnIds)) ui.selectedAnnIds = saved.selectedAnnIds;
+    if (typeof saved.scrollTop === 'number') ui.scrollTop = saved.scrollTop;
+    return true;
+  } catch (_) { return false; }
+}
+
+function applyReadTypography() {
+  document.body.dataset.font = ui.readFont || 'gothic';
+  document.body.dataset.size = ui.readSize || 'sm';
+  document.querySelectorAll('[data-font-btn]').forEach(b => b.classList.toggle('active', b.dataset.fontBtn === ui.readFont));
+  document.querySelectorAll('[data-size-btn]').forEach(b => b.classList.toggle('active', b.dataset.sizeBtn === ui.readSize));
+}
+
+function syncControlsFromUi() {
+  document.querySelectorAll('[data-preset]').forEach(b => b.classList.toggle('active', b.dataset.preset === ui.preset));
+  document.querySelectorAll('[data-cat]').forEach(b => b.classList.toggle('active', b.dataset.cat === ui.cat));
+  const qEl = document.getElementById('q');
+  if (qEl) qEl.value = ui.query || '';
+  const ooEl = document.getElementById('onlyOpenChk');
+  if (ooEl) ooEl.checked = !!ui.onlyOpen;
+  const ddEl = document.getElementById('dimDoneChk');
+  if (ddEl) ddEl.checked = !!ui.dimDone;
+  document.body.classList.toggle('dim-done', !!ui.dimDone);
+  applyReadTypography();
+  updateTabBtns();
+}
+
+function setSync(status, text) {
+  const el = document.getElementById('syncPill');
+  const txt = document.getElementById('syncText');
+  el.className = 'sync-status' + (status === 'saving' ? ' saving' : status === 'err' ? ' err' : '');
+  txt.textContent = text;
+}
+
+async function loadServerState() {
+  try {
+    const r = await fetch('/api/state', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    userState = {
+      sentences: d.sentences || {},
+      paragraphs: d.paragraphs || {},
+      annotations: d.annotations || {},
+      threads: d.threads || {}
+    };
+    setSync('ok', '실시간 저장 연결됨');
+    refreshAllDomStates();
+    applyFilters();
+    renderPanel();
+    ensurePolling();
+  } catch (e) {
+    setSync('err', '정적 뷰어 (서버 미연결)');
+  }
+}
+
+function hasPendingThread() {
+  return Object.values(userState.threads || {}).some(t => t && t.pending);
+}
+
+function ensurePolling() {
+  if (hasPendingThread() && !pollTimer) {
+    pollTimer = setInterval(async () => {
+      try {
+        const r = await fetch('/api/state', { cache: 'no-store' });
+        if (!r.ok) return;
+        const d = await r.json();
+        const prevPending = hasPendingThread();
+        userState = {
+          sentences: d.sentences || {},
+          paragraphs: d.paragraphs || {},
+          annotations: d.annotations || {},
+          threads: d.threads || {}
+        };
+        refreshAllDomStates();
+        if (ui.tab === 'work' || ui.tab === 'mine') renderPanel();
+        if (!hasPendingThread()) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+          if (prevPending) setSync('ok', '에이전트 응답 도착 · 저장됨');
+        }
+      } catch (_) {}
+    }, 1200);
+  } else if (!hasPendingThread() && pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+}
+
+async function sendOpinionToAgent(kind, key, meta, opinion) {
+  const curRec = (kind === 'sentence' ? userState.sentences[key] : userState.paragraphs[key]) || {};
+  const curText = (typeof curRec.edited_text === 'string') ? curRec.edited_text : meta.original;
+  const pMeta = PARAS[meta.loc];
+  const annIds = meta.ann_ids || [];
+  const critiques = annIds.map(id => {
+    const a = ANN_MAP[id];
+    if (!a) return null;
+    const parts = Object.entries(a.reviews || {}).map(([rid, rv]) =>
+      `${reviewerLabel(rid)}: ${rv.issue} -> ${rv.suggestion}`
+    );
+    return { id: a.id, summary: parts.join(' | ') };
+  }).filter(Boolean);
+
+  const th = userState.threads[key] || { kind, loc: meta.loc, section: meta.section, original: meta.original, messages: [] };
+  th.messages = [...(th.messages || []), { role: 'user', text: opinion, ts: '방금' }];
+  th.pending = true;
+  userState.threads[key] = th;
+  discOpenMap[key] = true;
+  if (kind === 'sentence') {
+    userState.sentences[key] = Object.assign({}, userState.sentences[key] || {}, { concern: true, concern_reason: opinion, loc: meta.loc, section: meta.section, original: meta.original });
+  } else {
+    userState.paragraphs[key] = Object.assign({}, userState.paragraphs[key] || {}, { concern: true, concern_reason: opinion, loc: meta.loc, section: meta.section, original: meta.original });
+  }
+  refreshUnitDom(kind, key);
+  updateMineCount();
+  renderPanel();
+  setSync('saving', '에이전트 작성중...');
+
+  try {
+    const r = await fetch('/api/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        kind, key, loc: meta.loc, section: meta.section,
+        original: meta.original, current_text: curText,
+        paragraph_text: pMeta ? pMeta.original : meta.original,
+        critiques, opinion
+      })
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    ensurePolling();
+  } catch (e) {
+    th.pending = false;
+    setSync('err', '의견 전송 실패 (서버 확인)');
+    renderPanel();
+  }
+}
+
+function applyLocalOp(op) {
+  const { kind, key, data } = op;
+  if (kind === 'sentence') userState.sentences[key] = Object.assign({}, userState.sentences[key] || {}, data);
+  else if (kind === 'paragraph') userState.paragraphs[key] = Object.assign({}, userState.paragraphs[key] || {}, data);
+  else if (kind === 'annotation') {
+    if (!data.resolved) delete userState.annotations[key];
+    else userState.annotations[key] = Object.assign({}, userState.annotations[key] || {}, data);
+  }
+}
+
+async function saveBatch(ops) {
+  setSync('saving', '저장 중...');
+  const touchedLocs = new Set();
+  const touchedSids = new Set();
+  for (const op of ops) {
+    applyLocalOp(op);
+    if (op.kind === 'sentence') {
+      touchedSids.add(op.key);
+      if (SENTS[op.key]) touchedLocs.add(SENTS[op.key].loc);
+    } else if (op.kind === 'paragraph') {
+      touchedLocs.add(op.key);
+      if (PARAS[op.key]) PARAS[op.key].sent_ids.forEach(s => touchedSids.add(s));
+    } else if (op.kind === 'annotation') {
+      const a = ANN_MAP[op.key];
+      if (a) {
+        touchedLocs.add(a.loc);
+        if (PARAS[a.loc]) PARAS[a.loc].sent_ids.forEach(s => touchedSids.add(s));
+      }
+    }
+  }
+  touchedSids.forEach(sid => refreshUnitDom('sentence', sid));
+  touchedLocs.forEach(loc => refreshUnitDom('paragraph', loc));
+  updateResolvedVisuals();
+  updateMineCount();
+
+  try {
+    const r = await fetch('/api/batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ops })
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const res = await r.json();
+    const t = (res.saved_at || '').slice(11, 19);
+    setSync('ok', `저장됨 ${t}`);
+  } catch (e) {
+    setSync('err', '저장 실패 (서버 확인)');
+  }
+}
+
+async function savePatch(kind, key, payload) {
+  return saveBatch([{ kind, key, data: payload }]);
+}
+
+function isAnnResolved(aid) {
+  return Boolean(userState.annotations[aid] && userState.annotations[aid].resolved);
+}
+
+function isUnitResolved(kind, key) {
+  if (kind === 'sentence') {
+    const m = SENTS[key];
+    if (!m) return false;
+    const rec = userState.sentences[key] || {};
+    const pRec = userState.paragraphs[m.loc] || {};
+    if (rec.checked || pRec.checked) return true;
+    if (m.ann_ids && m.ann_ids.length > 0 && m.ann_ids.every(isAnnResolved)) return true;
+    return false;
+  } else {
+    const m = PARAS[key];
+    if (!m) return false;
+    const pRec = userState.paragraphs[key] || {};
+    if (pRec.checked) return true;
+    if (m.ann_ids && m.ann_ids.length > 0 && m.ann_ids.every(isAnnResolved)) return true;
+    return false;
+  }
+}
+
+function isEdited(rec, orig) {
+  return rec && typeof rec.edited_text === 'string' && rec.edited_text !== orig;
+}
+
+function computeInlineDiff(orig, curr) {
+  if (orig === curr) return { html: esc(orig), removed: 0, added: 0, changed: false };
+  const tokRe = /(\s+|[.,;:()'"‘’“”·[\]—–-]+)/;
+  const a = orig.split(tokRe).filter(Boolean);
+  const b = curr.split(tokRe).filter(Boolean);
+
+  if (a.length * b.length > 180000) {
+    let p = 0;
+    while (p < a.length && p < b.length && a[p] === b[p]) p++;
+    let s = 0;
+    while (s < a.length - p && s < b.length - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++;
+    const midA = a.slice(p, a.length - s);
+    const midB = b.slice(p, b.length - s);
+    let out = esc(a.slice(0, p).join(''));
+    if (midA.length) out += `<del class="diff-del">${esc(midA.join(''))}</del>`;
+    if (midB.length) out += `<ins class="diff-ins">${esc(midB.join(''))}</ins>`;
+    out += esc(a.slice(a.length - s).join(''));
+    return { html: out, removed: midA.filter(t => t.trim()).length, added: midB.filter(t => t.trim()).length, changed: true };
+  }
+
+  const m = a.length, n = b.length;
+  const dp = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const ops = [];
+  let i = 0, j = 0;
+  while (i < m && j < n) {
+    if (a[i] === b[j]) { ops.push({ t: 'eq', v: a[i] }); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { ops.push({ t: 'del', v: a[i] }); i++; }
+    else { ops.push({ t: 'ins', v: b[j] }); j++; }
+  }
+  while (i < m) ops.push({ t: 'del', v: a[i++] });
+  while (j < n) ops.push({ t: 'ins', v: b[j++] });
+
+  const merged = [];
+  for (const op of ops) {
+    if (merged.length && merged[merged.length - 1].t === op.t) merged[merged.length - 1].v += op.v;
+    else merged.push({ ...op });
+  }
+  let html = '';
+  let removed = 0, added = 0;
+  for (const seg of merged) {
+    if (seg.t === 'eq') html += esc(seg.v);
+    else if (seg.t === 'del') {
+      removed += seg.v.trim() ? seg.v.trim().split(/\s+/).length : 0;
+      html += `<del class="diff-del">${esc(seg.v)}</del>`;
+    } else {
+      added += seg.v.trim() ? seg.v.trim().split(/\s+/).length : 0;
+      html += `<ins class="diff-ins">${esc(seg.v)}</ins>`;
+    }
+  }
+  return { html, removed, added, changed: true };
+}
+
+function updateParagraphSummaries() {
+  const visSet = new Set(ui.visibleList.map(a => a.id));
+  for (const [loc, meta] of Object.entries(PARAS)) {
+    const allIds = meta.ann_ids || [];
+    const visIds = allIds.filter(id => visSet.has(id));
+    const openVis = visIds.filter(id => !isAnnResolved(id));
+    const resTotal = allIds.filter(id => isAnnResolved(id)).length;
+
+    const mBtn = document.querySelector(`[data-mcnt="${loc}"]`);
+    if (mBtn) {
+      if (visIds.length === 0) {
+        mBtn.classList.add('hidden');
+      } else {
+        mBtn.classList.remove('hidden');
+        mBtn.classList.toggle('zero', openVis.length === 0);
+        mBtn.textContent = String(openVis.length);
+      }
+    }
+
+    const sumEl = document.querySelector(`[data-psummary="${loc}"]`);
+    if (sumEl) {
+      if (visIds.length === 0) {
+        sumEl.innerHTML = '';
+      } else {
+        let nCons = 0;
+        let firstCons = null;
+        const perRev = {};
+        const firstRev = {};
+        for (const id of visIds) {
+          const a = ANN_MAP[id];
+          if (!a) continue;
+          if (a.consensus) {
+            nCons++;
+            if (!firstCons || isAnnResolved(firstCons)) firstCons = id;
+          } else {
+            const rid = (a.sources && a.sources[0]) || 'other';
+            perRev[rid] = (perRev[rid] || 0) + 1;
+            if (!firstRev[rid] || isAnnResolved(firstRev[rid])) firstRev[rid] = id;
+          }
+        }
+        const parts = [];
+        if (nCons) {
+          parts.push(`<button type="button" class="sum-dot-btn" data-jump-ann="${firstCons}"><span class="sum-dot" style="background:var(--agree)"></span>합의 ${nCons}</button>`);
+        }
+        for (const [rid, cnt] of Object.entries(perRev)) {
+          parts.push(`<button type="button" class="sum-dot-btn" data-jump-ann="${firstRev[rid]}"><span class="sum-dot" style="background:${esc(reviewerColor(rid))}"></span>${esc(reviewerLabel(rid))} ${cnt}</button>`);
+        }
+        parts.push(`<span class="sum-res">&middot; 해소 ${resTotal}/${allIds.length}</span>`);
+        sumEl.innerHTML = parts.join('');
+      }
+    }
+  }
+}
+
+function refreshUnitDom(kind, key) {
+  if (kind === 'sentence') {
+    const meta = SENTS[key];
+    if (!meta) return;
+    const rec = userState.sentences[key] || {};
+    const el = document.getElementById(key.replace(/:/g, '_'));
+    if (!el) return;
+    const bodyEl = el.querySelector('.sent-body');
+    const bEl = el.querySelector('.sent-badges');
+    const edited = isEdited(rec, meta.original);
+    const resolved = isUnitResolved('sentence', key);
+    if (edited) { bodyEl.textContent = rec.edited_text; el.classList.add('s-edited'); }
+    else { bodyEl.innerHTML = meta.orig_html; el.classList.remove('s-edited'); }
+    el.classList.toggle('s-checked', !!rec.checked);
+    el.classList.toggle('s-resolved', resolved);
+    el.classList.toggle('s-concern', !!rec.concern);
+    let tags = '';
+    const th = userState.threads[key];
+    if (edited) tags += `<span class="s-tag ${resolved ? 't-edit-res' : 't-edit'}">수정</span>`;
+    if (th && th.pending) tags += '<span class="s-tag t-wait">작성중</span>';
+    else if (th && th.messages && th.messages.length) tags += `<span class="s-tag t-con">논의(${th.messages.length})</span>`;
+    else if (rec.concern) tags += `<span class="s-tag t-con">고민</span>`;
+    if (rec.checked) tags += '<span class="s-tag t-chk">완료</span>';
+    bEl.innerHTML = tags;
+    applyFilterToContainer(el);
+  } else {
+    const meta = PARAS[key];
+    if (!meta) return;
+    const rec = userState.paragraphs[key] || {};
+    const blk = document.getElementById(key.replace(/:/g, '_'));
+    const edited = isEdited(rec, meta.original);
+    const resolved = isUnitResolved('paragraph', key);
+    if (blk) {
+      blk.classList.toggle('p-checked', !!rec.checked);
+      blk.classList.toggle('p-concern', !!rec.concern);
+      const ov = blk.querySelector(`[data-poverride="${key}"]`);
+      const ps = blk.querySelector(`[data-psents="${key}"]`);
+      if (ov && ps) {
+        if (edited) {
+          ov.classList.add('active');
+          ov.innerHTML = `<div class="para-override-hdr"><span>문단 전체 수정됨 (클릭해 편집·복원)</span><span>${rec.checked ? '완료' : ''} ${rec.concern ? '고민' : ''}</span></div><div>${esc(rec.edited_text)}</div>`;
+          ps.classList.add('hidden-by-override');
+        } else {
+          ov.classList.remove('active');
+          ov.innerHTML = '';
+          ps.classList.remove('hidden-by-override');
+        }
+      }
+    }
+    const chk = document.querySelector(`.p-chk[data-loc="${key}"]`);
+    if (chk) chk.checked = !!rec.checked;
+    const st = document.querySelector(`[data-pstatus="${key}"]`);
+    if (st) {
+      let s = '';
+      if (edited) s += `<span class="s-tag ${resolved ? 't-edit-res' : 't-edit'}">문단수정</span> `;
+      if (rec.concern) s += '<span class="s-tag t-con">문단고민</span> ';
+      if (rec.checked) s += '<span class="s-tag t-chk">완료</span> ';
+      st.innerHTML = s;
+    }
+  }
+}
+
+function updateResolvedVisuals() {
+  const resCount = Object.values(userState.annotations).filter(x => x && x.resolved).length;
+  const rc = document.getElementById('resCount');
+  if (rc) rc.textContent = `${resCount} / ${ANNS.length}`;
+  const fill = document.getElementById('progressFill');
+  if (fill) fill.style.width = `${ANNS.length ? Math.round((resCount / ANNS.length) * 1000) / 10 : 0}%`;
+  applyFilterToContainer(document.getElementById('paper'));
+  updateParagraphSummaries();
+}
+
+function refreshAllDomStates() {
+  Object.keys(userState.sentences).forEach(k => refreshUnitDom('sentence', k));
+  Object.keys(userState.paragraphs).forEach(k => refreshUnitDom('paragraph', k));
+  Object.keys(userState.annotations).forEach(aid => {
+    const a = ANN_MAP[aid];
+    if (a && PARAS[a.loc]) PARAS[a.loc].sent_ids.forEach(sid => refreshUnitDom('sentence', sid));
+  });
+  updateResolvedVisuals();
+  updateMineCount();
+}
+
+function getWorkSummary() {
+  const items = [];
+  for (const [sid, rec] of Object.entries(userState.sentences)) {
+    const m = SENTS[sid];
+    if (!m) continue;
+    const ed = isEdited(rec, m.original);
+    if (ed || rec.checked || rec.concern) items.push({ kind: 'sentence', key: sid, loc: m.loc, section: m.section, original: m.original, edited: ed, rec });
+  }
+  for (const [loc, rec] of Object.entries(userState.paragraphs)) {
+    const m = PARAS[loc];
+    if (!m) continue;
+    const ed = isEdited(rec, m.original);
+    if (ed || rec.checked || rec.concern) items.push({ kind: 'paragraph', key: loc, loc, section: m.section, original: m.original, edited: ed, rec });
+  }
+  return items;
+}
+
+function updateMineCount() {
+  const resN = Object.values(userState.annotations).filter(x => x && x.resolved).length;
+  document.getElementById('mineCnt').textContent = getWorkSummary().length + resN;
+}
+
+function matchesFilter(a) {
+  if (ui.onlyOpen && isAnnResolved(a.id)) return false;
+  if (ui.preset === 'priority' && !a.is_priority) return false;
+  if (ui.preset === 'consensus' && !a.consensus) return false;
+  if (ui.preset.startsWith('rev:')) {
+    const rid = ui.preset.slice(4);
+    if (!(a.sources || []).includes(rid)) return false;
+  }
+  if (ui.cat !== 'all') {
+    const cats = a.categories || [a.category];
+    if (!cats.includes(ui.cat) && a.category !== ui.cat) return false;
+  }
+  if (ui.query) {
+    const q = ui.query.toLowerCase();
+    const revTxt = Object.values(a.reviews || {}).map(r => `${r.expr || ''} ${r.issue || ''} ${r.suggestion || ''}`).join(' ');
+    const hay = `${a.id} ${a.loc} ${a.section || ''} ${a.title || ''} ${a.quote || ''} ${revTxt}`.toLowerCase();
+    if (!hay.includes(q)) return false;
+  }
+  return true;
+}
+
+function applyFilterToContainer(root) {
+  const visSet = new Set(ui.visibleList.map(a => a.id));
+  root.querySelectorAll('mark.hl').forEach(el => {
+    const ids = el.dataset.anns.split(',').filter(id => visSet.has(id));
+    el.classList.remove('hl-cons', 'hl-pri', 'hl-resolved', 'dimmed');
+    el.style.removeProperty('--hl-color');
+    if (ids.length === 0) { el.classList.add('dimmed'); return; }
+    const sentEl = el.closest('.sent');
+    const sid = sentEl ? sentEl.dataset.sid : null;
+    const loc = sentEl ? sentEl.dataset.loc : null;
+    const parentChecked = (sid && userState.sentences[sid]?.checked) || (loc && userState.paragraphs[loc]?.checked);
+    const openIds = ids.filter(id => !isAnnResolved(id));
+    if (parentChecked || openIds.length === 0) { el.classList.add('hl-resolved'); return; }
+    const top = ANN_MAP[openIds[0]];
+    if (top.consensus) el.classList.add(top.is_priority ? 'hl-pri' : 'hl-cons');
+    else el.style.setProperty('--hl-color', annAccentColor(top));
+  });
+}
+
+function applyFilters() {
+  ui.visibleList = ANNS.filter(matchesFilter);
+  const vc = document.getElementById('visCount');
+  if (vc) vc.textContent = `표시 ${ui.visibleList.length}건`;
+  const lc = document.getElementById('listCnt');
+  if (lc) lc.textContent = ui.visibleList.length;
+  applyFilterToContainer(document.getElementById('paper'));
+  updateParagraphSummaries();
+  if (ui.tab === 'list') renderPanel();
+}
+
+function updateEyebrow(sectionName) {
+  const secEl = document.getElementById('eyebrowSec');
+  if (secEl && sectionName) secEl.textContent = sectionName;
+  document.querySelectorAll('.rail-nav-item').forEach(a => {
+    a.classList.toggle('active', a.textContent.trim() === sectionName);
+  });
+}
+
+function selectSentence(sid, annIdsOverride=null, scrollToDoc=false) {
+  const meta = SENTS[sid];
+  if (!meta) return;
+  ui.mode = 'sentence';
+  ui.selectedSid = sid;
+  ui.selectedLoc = meta.loc;
+  ui.selectedAnnIds = annIdsOverride || meta.ann_ids || [];
+  ui.tab = 'work';
+  updateEyebrow(meta.section);
+  highlightSelection(scrollToDoc ? sid.replace(/:/g, '_') : null);
+  updateTabBtns();
+  renderPanel();
+  saveUiState();
+}
+
+function selectParagraph(loc, scrollToDoc=false) {
+  const meta = PARAS[loc];
+  if (!meta) return;
+  ui.mode = 'paragraph';
+  ui.selectedLoc = loc;
+  if (meta.sent_ids.length && (!ui.selectedSid || !ui.selectedSid.startsWith(loc + ':'))) ui.selectedSid = meta.sent_ids[0];
+  ui.selectedAnnIds = meta.ann_ids || [];
+  ui.tab = 'work';
+  updateEyebrow(meta.section);
+  highlightSelection(scrollToDoc ? loc.replace(/:/g, '_') : null);
+  updateTabBtns();
+  renderPanel();
+  saveUiState();
+}
+
+function selectAnn(aid, scrollToDoc=true) {
+  const a = ANN_MAP[aid];
+  if (!a) return;
+  const idx = ui.visibleList.findIndex(x => x.id === aid);
+  if (idx !== -1) ui.cursorIdx = idx;
+  const p = PARAS[a.loc];
+  let targetSid = p && p.sent_ids.find(sid => (SENTS[sid].ann_ids || []).includes(aid));
+  if (!targetSid && p && p.sent_ids.length) targetSid = p.sent_ids[0];
+  if (targetSid) selectSentence(targetSid, [aid, ...(SENTS[targetSid].ann_ids || []).filter(x => x !== aid)], scrollToDoc);
+  else selectParagraph(a.loc, scrollToDoc);
+}
+
+function highlightSelection(scrollDomId) {
+  document.querySelectorAll('.sent.s-selected, .blk.p-selected').forEach(el => el.classList.remove('s-selected', 'p-selected'));
+  if (ui.mode === 'sentence' && ui.selectedSid) {
+    const sEl = document.getElementById(ui.selectedSid.replace(/:/g, '_'));
+    if (sEl) sEl.classList.add('s-selected');
+  }
+  if (ui.selectedLoc) {
+    const bEl = document.getElementById(ui.selectedLoc.replace(/:/g, '_'));
+    if (bEl) bEl.classList.add('p-selected');
+  }
+  if (scrollDomId) {
+    const target = document.getElementById(scrollDomId);
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+function renderSubModelBlock(a, rid, box) {
+  const col = reviewerColor(rid);
+  const sevCls = box.severity === 'high' ? 'sev-high' : '';
+  const phrase = box.expr || a.span_text || '';
+  return `<div class="crit-submodel">
+    <div class="model-line">
+      <span>${esc(reviewerLabel(rid))}</span>
+      <span class="sep-dot"></span>
+      <span class="sev-txt ${sevCls}">심각도 ${esc(box.severity || a.severity)}</span>
+    </div>
+    ${phrase ? `<div class="quoted-phrase" style="border-left-color:${esc(col)}">
+      <div class="quoted-lbl">지적 어구</div>
+      <div class="quoted-txt">${esc(phrase)}</div>
+    </div>` : ''}
+    <div class="crit-reason">${esc(box.issue)}</div>
+    ${box.suggestion ? `<div class="sug-box">
+      <div class="sug-lbl">제안 표현</div>
+      <div class="sug-txt">${esc(box.suggestion)}</div>
+    </div>
+    <div class="crit-actions">
+      <button type="button" class="btn-quick-apply instant-apply-btn" data-instant-src="${esc(rid)}" data-ann="${a.id}">${ICON_CHECK}<span>바로 적용</span></button>
+      <button type="button" class="btn-load-ed apply-sug-btn" data-apply-src="${esc(rid)}" data-ann="${a.id}">${ICON_INSERT}<span>수정안에 넣기</span></button>
+    </div>` : ''}
+  </div>`;
+}
+
+function renderModelCard(a) {
+  const resolved = isAnnResolved(a.id);
+  const collapsed = resolved && !expandedCritMap[a.id];
+  const subHtml = Object.entries(a.reviews || {}).map(([rid, box]) => renderSubModelBlock(a, rid, box)).join('');
+  const col = annAccentColor(a);
+  return `<div class="crit-card ${resolved ? 'card-resolved' : ''} ${collapsed ? 'collapsed' : ''}" data-crit-card="${a.id}">
+    <div class="crit-top">
+      <span class="code-badge" style="${badgeStyleAttr(a)}"><span class="cdot" style="background:${esc(col)}"></span>${a.id}</span>
+      <span class="crit-cat">${esc(catLabel(a.category))}</span>
+      ${resolved ? `<button type="button" class="crit-expand-btn" data-toggle-crit="${a.id}">${collapsed ? '펼치기' : '접기'}</button>` : ''}
+      <label class="res-pill ${resolved ? 'on' : ''}">
+        <input type="checkbox" class="res-chk" data-ann="${a.id}" ${resolved ? 'checked' : ''} />
+        <span class="res-sq">${resolved ? ICON_CHECK : ''}</span>
+        <span>${resolved ? '해소됨' : '해소 체크'}</span>
+      </label>
+    </div>
+    <div class="crit-body-wrap">${subHtml}</div>
+  </div>`;
+}
+
+function renderDiffStatsHtml(orig, curVal, savedVal) {
+  const diff = computeInlineDiff(orig, curVal);
+  const unsaved = curVal !== savedVal;
+  if (!diff.changed) {
+    return unsaved ? '<span class="ds-unsaved">원문 복원 · 미저장</span>' : '<span class="ds-clean">원문 유지</span>';
+  }
+  const parts = [];
+  if (diff.removed) parts.push(`<span class="ds-del">&minus;${diff.removed}</span>`);
+  if (diff.added) parts.push(`<span class="ds-add">+${diff.added}</span>`);
+  parts.push(unsaved ? '<span class="ds-unsaved">&middot; 미저장</span>' : '<span class="ds-saved">&middot; 확정됨</span>');
+  return parts.join(' ');
+}
+
+function renderWorkbench() {
+  const isSent = ui.mode === 'sentence';
+  const key = isSent ? ui.selectedSid : ui.selectedLoc;
+  const meta = isSent ? SENTS[key] : PARAS[key];
+  if (!meta) return '<div class="empty-note">본문에서 아무 문장이나 클릭하면 에이전트와 논의하고 수정안을 확정할 수 있습니다.</div>';
+
+  const rec = (isSent ? userState.sentences[key] : userState.paragraphs[key]) || {};
+  const savedText = (typeof rec.edited_text === 'string') ? rec.edited_text : meta.original;
+  const hasSavedEdit = savedText !== meta.original;
+  const isEditing = !!editingUnitMap[key];
+  const annIds = meta.ann_ids || [];
+  const orderedAnns = [...new Set([...(ui.selectedAnnIds || []), ...annIds])].map(id => ANN_MAP[id]).filter(Boolean);
+  const openCount = orderedAnns.filter(a => !isAnnResolved(a.id)).length;
+  const sentShort = ui.selectedSid ? ui.selectedSid.split(':').slice(-1)[0] : 'S1';
+
+  let h = `<div class="ctx-block">
+    <div class="ctx-row">
+      <div class="seg-ctrl">
+        <button type="button" class="seg-btn ${isSent ? 'active' : ''}" id="modeSentBtn">이 문장 (${sentShort})</button>
+        <button type="button" class="seg-btn ${!isSent ? 'active' : ''}" id="modeParaBtn">문단 전체</button>
+      </div>
+      <button type="button" class="chk-toggle ${rec.checked ? 'on' : ''}" id="unitChkBtn">
+        <span class="chk-sq">${rec.checked ? ICON_CHECK : ''}</span>
+        <span>${rec.checked ? '완료됨' : '완료 체크'}</span>
+      </button>
+    </div>
+    <div class="ctx-meta"><code>${esc(key)}</code><span>&middot;</span><span>${esc(meta.section)}</span></div>
+  </div>`;
+
+  if (orderedAnns.length) {
+    h += `<div class="sec-block">
+      <div class="sec-hd">
+        <span class="sec-title">1. 모델 지적 &middot; ${orderedAnns.length}건</span>
+        ${openCount > 0 ? `<span class="sec-stat open">미해소 ${openCount}</span>` : `<span class="sec-stat done">모두 해소</span>`}
+      </div>
+      ${orderedAnns.map(a => renderModelCard(a)).join('')}
+    </div>`;
+  }
+
+  const th = userState.threads[key] || { messages: [], pending: false };
+  const msgs = th.messages || [];
+  const hasThread = msgs.length > 0 || th.pending;
+  const composerExpanded = !!discOpenMap[key] || (!!rec.concern_reason && !msgs.length);
+
+  let threadHtml = '';
+  if (hasThread) {
+    threadHtml = '<div class="thread-list" id="threadList">' + msgs.map((m, idx) => {
+      if (m.role === 'user') return `<div class="tmsg m-user"><div class="tmsg-hdr"><span>내 의견</span><span>${esc(m.ts || '')}</span></div><div>${esc(m.text)}</div></div>`;
+      let propHtml = '';
+      if (m.proposed_text) {
+        propHtml = `<div class="agent-prop">
+          <div class="agent-prop-lbl">에이전트 제안 문장</div>
+          <div class="agent-prop-txt">${esc(m.proposed_text)}</div>
+          <div class="crit-actions" style="margin-top:6px">
+            <button type="button" class="btn-quick-apply" data-prop-load="${idx}">${ICON_INSERT}<span>수정안에 넣기</span></button>
+            <button type="button" class="btn-load-ed" data-prop-apply="${idx}">${ICON_CHECK}<span>바로 확정</span></button>
+          </div>
+        </div>`;
+      }
+      return `<div class="tmsg m-agent"><div class="tmsg-hdr"><span>에이전트 의견</span><span>${esc(m.ts || '')}</span></div><div>${esc(m.text)}</div>${propHtml}</div>`;
+    }).join('') + (th.pending ? '<div class="tmsg m-typing">에이전트 (작성중...)</div>' : '') + '</div>';
+  }
+
+  const step2Prefix = orderedAnns.length ? '2. ' : '1. ';
+  const step3Prefix = orderedAnns.length ? '3. ' : '2. ';
+
+  h += `<div class="sec-block">
+    <div class="sec-hd">
+      <span class="sec-title" style="display:inline-flex;align-items:center;gap:6px">
+        <span>${step2Prefix}에이전트 논의 &middot; 제안 받기</span>
+        ${th.pending ? '<span class="disc-badge">작성중</span>' : (msgs.length ? `<span class="disc-badge">${msgs.length}</span>` : '')}
+      </span>
+      <button type="button" class="worry-pill ${rec.concern ? 'on' : ''}" id="conToggleBtn">${rec.concern ? '고민 표시됨' : '+ 고민 표시'}</button>
+    </div>
+    <div class="disc-card ${rec.concern ? 'concern-on' : ''}" id="concernBox">
+      ${threadHtml}
+      <div class="ask-composer ${composerExpanded ? 'expanded' : ''}" id="askComposer">
+        <div class="ask-row">
+          <textarea class="con-area" id="conArea" rows="1" placeholder="의도나 고민을 적어 에이전트 제안을 받아보세요 (Cmd+Enter)">${esc(rec.concern_reason && !msgs.length ? rec.concern_reason : '')}</textarea>
+          <button type="button" class="btn-send-op" id="askAgentBtn" ${th.pending ? 'disabled' : ''}>${ICON_SEND}<span>${th.pending ? '작성중' : '보내기'}</span></button>
+        </div>
+        <div class="ask-extras">
+          <div class="reason-chips">${REASON_CHIPS.map(c => `<button type="button" class="rchip" data-chip="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+          <div class="ask-extras-foot">
+            <span>Cmd+Enter로 전송</span>
+            <span style="display:inline-flex;gap:8px;align-items:center">
+              ${rec.concern ? '<button type="button" class="ghost-btn" id="clearConBtn">고민 해제</button>' : ''}
+              <button type="button" class="ghost-btn" id="saveConBtn">메모만 저장</button>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+
+  const diff = computeInlineDiff(meta.original, savedText);
+  const showCommittedView = hasSavedEdit && !isEditing;
+
+  h += `<div class="sec-block" id="revisionSection">
+    <div class="sec-hd">
+      <span class="sec-title">${step3Prefix}내 수정안 &middot; 확인</span>
+      <span class="diff-stats" id="diffStats">${renderDiffStatsHtml(meta.original, savedText, savedText)}</span>
+    </div>`;
+
+  if (showCommittedView) {
+    h += `<div class="editor-card committed" id="committedCard" title="클릭해 다시 수정">
+      <div class="diff-preview" id="diffPreview">
+        <div class="diff-lbl">원문 대비 확정된 변경 (클릭해 다시 수정)</div>
+        <div>${diff.html}</div>
+      </div>
+    </div>
+    <div class="ed-actions" id="edActions">
+      <button type="button" class="btn-secondary" id="reEditBtn">다시 수정</button>
+      ${rec.checked
+        ? (HAS_ANNS ? '<button type="button" class="btn-next-flow" id="nextFlowBtn">다음 지적으로 &rarr;</button>' : '')
+        : '<button type="button" class="btn-commit" id="confirmDoneBtn">완료 체크</button>'}
+      <button type="button" class="btn-revert" id="revertBtn">원문 복원</button>
+    </div>`;
+  } else {
+    h += `<div class="editor-card ${isEditing ? 'dirty' : ''}" id="editorCard">
+      <div class="diff-preview ${diff.changed ? '' : 'hidden'}" id="diffPreview">
+        <div class="diff-lbl">원문 대비 변경 미리보기</div>
+        <div id="diffHtmlBody">${diff.html}</div>
+      </div>
+      <textarea class="ed-area" id="edArea" spellcheck="false">${esc(savedText)}</textarea>
+    </div>
+    <div class="ed-foot-idle ${isEditing ? 'hidden' : ''}" id="edFootIdle">
+      <span>문장을 고치거나 위 제안을 넣으면 변경 비교와 확정 버튼이 나타납니다</span>
+      ${rec.checked
+        ? (HAS_ANNS ? '<button type="button" class="ghost-btn" id="nextFlowBtn" style="color:var(--accent);font-weight:600;white-space:nowrap">다음 지적 &rarr;</button>' : '')
+        : '<button type="button" class="btn-secondary" id="keepDoneBtn" style="height:27px;padding:0 9px;font-size:11.5px;white-space:nowrap">원문 그대로 완료</button>'}
+    </div>
+    <div class="ed-actions ${isEditing ? '' : 'hidden'}" id="edActions">
+      <button type="button" class="btn-commit" id="saveEditBtn">수정 확정 (Cmd+S)</button>
+      <button type="button" class="btn-secondary" id="saveAndCheckBtn">확정 + 완료</button>
+      <button type="button" class="btn-revert" id="cancelEditBtn">취소</button>
+      ${hasSavedEdit ? '<button type="button" class="btn-revert" id="revertBtn" style="margin-left:0">원문 복원</button>' : ''}
+    </div>`;
+  }
+
+  h += '</div>';
+  return h;
+}
+
+function renderMineTab() {
+  const all = getWorkSummary();
+  const resList = Object.entries(userState.annotations).filter(([_, v]) => v && v.resolved).map(([id, v]) => ({ id, rec: v, ann: ANN_MAP[id] })).filter(x => x.ann);
+  const nCon = all.filter(x => x.rec.concern).length;
+  const nEd = all.filter(x => x.edited).length;
+  const nChk = all.filter(x => x.rec.checked).length;
+  const nRes = resList.length;
+
+  let h = `<div class="work-stats">
+    <div class="ws-card ${ui.mineFilter==='concern'?'active':''}" data-mf="concern"><div class="ws-num" style="color:var(--cross)">${nCon}</div><div class="ws-lbl">고민</div></div>
+    <div class="ws-card ${ui.mineFilter==='edited'?'active':''}" data-mf="edited"><div class="ws-num" style="color:var(--accent)">${nEd}</div><div class="ws-lbl">수정</div></div>
+    <div class="ws-card ${ui.mineFilter==='resolved'?'active':''}" data-mf="resolved"><div class="ws-num" style="color:var(--ink-2)">${nRes}</div><div class="ws-lbl">지적 해소</div></div>
+    <div class="ws-card ${ui.mineFilter==='checked'?'active':''}" data-mf="checked"><div class="ws-num" style="color:var(--ok)">${nChk}</div><div class="ws-lbl">완료</div></div>
+  </div>
+  <div class="sec-hd">
+    <button type="button" class="ghost-btn" data-mf="all" style="padding-left:0">전체 보기 (${all.length + nRes})</button>
+    <span style="font-size:11px;color:var(--ink-3)">실시간 저장 연동</span>
+  </div>`;
+
+  if (ui.mineFilter === 'resolved') {
+    if (!resList.length) return h + '<div class="empty-note">아직 해소 체크된 지적이 없습니다.</div>';
+    return h + '<div class="list-stack">' + resList.map(x => `<div class="list-item item-resolved" data-ann="${x.id}">
+      <div class="list-top">
+        <span class="code-badge" style="${badgeStyleAttr(x.ann)}"><span class="cdot" style="background:${esc(annAccentColor(x.ann))}"></span>${x.id}</span>
+        <span class="loc-tag">${x.ann.loc}</span>
+      </div>
+      <div class="list-txt">${esc(x.ann.title)}</div>
+    </div>`).join('') + '</div>';
+  }
+
+  const filtered = all.filter(x => {
+    if (ui.mineFilter === 'concern') return !!x.rec.concern;
+    if (ui.mineFilter === 'edited') return x.edited;
+    if (ui.mineFilter === 'checked') return !!x.rec.checked;
+    return true;
+  });
+
+  if (!filtered.length && (ui.mineFilter !== 'all' || !resList.length)) {
+    return h + '<div class="empty-note">아직 기록된 항목이 없습니다. 본문에서 문장을 클릭해 논의·수정해 보세요.</div>';
+  }
+
+  h += '<div class="list-stack">' + filtered.map(x => {
+    let badges = '';
+    if (x.rec.concern) badges += '<span class="s-tag t-con">고민</span> ';
+    if (x.edited) badges += '<span class="s-tag t-edit">수정</span> ';
+    if (x.rec.checked) badges += '<span class="s-tag t-chk">완료</span> ';
+    return `<div class="list-item" data-mine-kind="${x.kind}" data-mine-key="${x.key}">
+      <div class="list-top">
+        <span>${badges}</span>
+        <span class="loc-tag">${x.key} (${esc(x.section)})</span>
+      </div>
+      ${x.rec.concern_reason ? `<div style="font-size:11.5px;color:var(--cross);font-weight:500;margin-bottom:4px">${esc(x.rec.concern_reason)}</div>` : ''}
+      <div class="list-txt">${esc((x.edited ? x.rec.edited_text : x.original).slice(0, 120))}</div>
+    </div>`;
+  }).join('') + '</div>';
+
+  if (ui.mineFilter === 'all' && resList.length) {
+    h += `<div class="sec-hd" style="margin-top:4px"><span class="sec-title">해소된 지적 &middot; ${resList.length}건</span></div><div class="list-stack">` + resList.map(x => `<div class="list-item item-resolved" data-ann="${x.id}">
+      <div class="list-top">
+        <span class="code-badge" style="${badgeStyleAttr(x.ann)}"><span class="cdot" style="background:${esc(annAccentColor(x.ann))}"></span>${x.id}</span>
+        <span class="loc-tag">${x.ann.loc}</span>
+      </div>
+      <div class="list-txt">${esc(x.ann.title)}</div>
+    </div>`).join('') + '</div>';
+  }
+  return h;
+}
+
+function renderPanel() {
+  const body = document.getElementById('panelBody');
+  if (ui.tab === 'work') {
+    body.innerHTML = renderWorkbench();
+    wireWorkbench();
+  } else if (ui.tab === 'list') {
+    if (!ui.visibleList.length) {
+      body.innerHTML = '<div class="empty-note">조건에 맞는 지적 사항이 없습니다.</div>';
+      return;
+    }
+    body.innerHTML = '<div class="list-stack">' + ui.visibleList.map(a => {
+      const res = isAnnResolved(a.id);
+      const p = PARAS[a.loc];
+      const pRec = userState.paragraphs[a.loc] || {};
+      const sHit = p && p.sent_ids.find(sid => (SENTS[sid].ann_ids || []).includes(a.id));
+      const sRec = sHit ? (userState.sentences[sHit] || {}) : {};
+      let st = '';
+      if (sRec.concern || pRec.concern) st += '<span class="s-tag t-con">고민</span> ';
+      if ((sHit && isEdited(sRec, SENTS[sHit].original)) || isEdited(pRec, p ? p.original : '')) st += '<span class="s-tag t-edit">수정</span> ';
+      return `<div class="list-item ${res ? 'item-resolved' : ''} ${ui.selectedAnnIds.includes(a.id) ? 'active' : ''}" data-ann="${a.id}">
+        <div class="list-top">
+          <span class="list-left">
+            <input type="checkbox" class="list-res-chk" data-ann="${a.id}" ${res ? 'checked' : ''} title="지적 해소 체크" />
+            <span class="code-badge" style="${badgeStyleAttr(a)}"><span class="cdot" style="background:${esc(annAccentColor(a))}"></span>${a.id}</span>
+            <span style="font-size:11.5px;font-weight:500;color:var(--ink-2)">${esc(catLabel(a.category))}</span>
+          </span>
+          <span>${st}<span class="loc-tag">${a.loc}</span></span>
+        </div>
+        <div class="list-txt">${esc(a.title)}</div>
+      </div>`;
+    }).join('') + '</div>';
+
+    body.querySelectorAll('.list-res-chk').forEach(chk => {
+      chk.addEventListener('click', e => e.stopPropagation());
+      chk.addEventListener('change', () => {
+        const a = ANN_MAP[chk.dataset.ann];
+        savePatch('annotation', a.id, { resolved: chk.checked, loc: a.loc, title: a.title });
+        applyFilters();
+        renderPanel();
+      });
+    });
+    body.querySelectorAll('.list-item').forEach(el => {
+      el.addEventListener('click', () => selectAnn(el.dataset.ann, true));
+    });
+  } else {
+    body.innerHTML = renderMineTab();
+    body.querySelectorAll('[data-mf]').forEach(el => el.addEventListener('click', () => { ui.mineFilter = el.dataset.mf; renderPanel(); }));
+    body.querySelectorAll('[data-mine-key]').forEach(el => {
+      el.addEventListener('click', () => {
+        if (el.dataset.mineKind === 'sentence') selectSentence(el.dataset.mineKey, null, true);
+        else selectParagraph(el.dataset.mineKey, true);
+      });
+    });
+    body.querySelectorAll('.list-item[data-ann]').forEach(el => el.addEventListener('click', () => selectAnn(el.dataset.ann, true)));
+  }
+}
+
+function preserveFootnotes(curText, nextText) {
+  let out = nextText;
+  const lead = curText.match(/^(\[\^\d+\]:\s*)/);
+  if (lead && !out.startsWith(lead[1].trim())) out = lead[1] + out;
+  const trail = curText.match(/((?:\[\^\d+\])+)$/);
+  if (trail && !out.includes(trail[1])) out = out + trail[1];
+  return out;
+}
+
+function computeAppliedText(curText, a, rid, isPara) {
+  const box = a && a.reviews && a.reviews[rid];
+  if (!box || !box.suggestion) return curText;
+  let cleanSug = box.suggestion.trim();
+  if (cleanSug.includes(' / ')) cleanSug = cleanSug.split(' / ')[0].trim();
+  const expr = (box.expr || '').trim();
+  const span = (a.span_text || '').trim();
+  const quote = (box.quote || a.quote || '').trim();
+
+  let res = cleanSug;
+  const sugEndsSent = /[.?!]$/.test(cleanSug);
+  if (expr && curText.includes(expr) && (!sugEndsSent || (cleanSug.length < curText.length * 0.72 && expr.length < curText.length * 0.72))) {
+    res = curText.replace(expr, cleanSug);
+  } else if (isPara) {
+    if (span && curText.includes(span)) res = curText.replace(span, cleanSug);
+    else if (quote && curText.includes(quote)) res = curText.replace(quote, cleanSug);
+    else if (expr && curText.includes(expr)) res = curText.replace(expr, cleanSug);
+  }
+  return preserveFootnotes(curText, res);
+}
+
+function wireWorkbench() {
+  const isSent = ui.mode === 'sentence';
+  const kind = isSent ? 'sentence' : 'paragraph';
+  const key = isSent ? ui.selectedSid : ui.selectedLoc;
+  const meta = isSent ? SENTS[key] : PARAS[key];
+  if (!meta) return;
+
+  const getRec = () => (isSent ? userState.sentences[key] : userState.paragraphs[key]) || {};
+  const savedText = (typeof getRec().edited_text === 'string') ? getRec().edited_text : meta.original;
+
+  const autoSizeEd = () => {
+    const ta = document.getElementById('edArea');
+    if (!ta) return;
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(240, Math.max(76, ta.scrollHeight)) + 'px';
+  };
+
+  const syncLiveDiff = () => {
+    const ta = document.getElementById('edArea');
+    const card = document.getElementById('editorCard');
+    const dp = document.getElementById('diffPreview');
+    const dpBody = document.getElementById('diffHtmlBody');
+    const ds = document.getElementById('diffStats');
+    const idle = document.getElementById('edFootIdle');
+    const actions = document.getElementById('edActions');
+    if (!ta || !ds) return;
+    autoSizeEd();
+    const diff = computeInlineDiff(meta.original, ta.value);
+    const isDirty = ta.value !== savedText;
+    const showActions = isDirty || !!editingUnitMap[key];
+    if (dp && dpBody) { dpBody.innerHTML = diff.html; dp.classList.toggle('hidden', !diff.changed); }
+    if (card) card.classList.toggle('dirty', showActions);
+    if (idle) idle.classList.toggle('hidden', showActions);
+    if (actions) actions.classList.toggle('hidden', !showActions);
+    ds.innerHTML = renderDiffStatsHtml(meta.original, ta.value, savedText);
+  };
+
+  const loadIntoRevision = (nextText) => {
+    editingUnitMap[key] = true;
+    if (!document.getElementById('edArea')) renderPanel();
+    const ta = document.getElementById('edArea');
+    if (!ta) return;
+    ta.value = nextText;
+    syncLiveDiff();
+    document.getElementById('revisionSection')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    ta.focus();
+  };
+
+  autoSizeEd();
+  document.getElementById('edArea')?.addEventListener('input', syncLiveDiff);
+
+  document.getElementById('modeSentBtn')?.addEventListener('click', () => {
+    const p = PARAS[ui.selectedLoc];
+    const sid = (ui.selectedSid && ui.selectedSid.startsWith(ui.selectedLoc + ':')) ? ui.selectedSid : (p && p.sent_ids[0]);
+    if (sid) selectSentence(sid, null, false);
+  });
+  document.getElementById('modeParaBtn')?.addEventListener('click', () => selectParagraph(ui.selectedLoc, false));
+
+  const toggleChecked = (forceVal=null) => {
+    const cur = getRec();
+    const nextVal = forceVal === null ? !cur.checked : forceVal;
+    savePatch(kind, key, { checked: nextVal, loc: meta.loc, section: meta.section, original: meta.original });
+    renderPanel();
+  };
+  document.getElementById('unitChkBtn')?.addEventListener('click', () => toggleChecked(null));
+  document.getElementById('keepDoneBtn')?.addEventListener('click', () => toggleChecked(true));
+  document.getElementById('confirmDoneBtn')?.addEventListener('click', () => toggleChecked(true));
+  document.getElementById('nextFlowBtn')?.addEventListener('click', () => step(1));
+
+  const enterEditMode = () => {
+    editingUnitMap[key] = true;
+    renderPanel();
+    const ta = document.getElementById('edArea');
+    if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  };
+  document.getElementById('committedCard')?.addEventListener('click', enterEditMode);
+  document.getElementById('reEditBtn')?.addEventListener('click', enterEditMode);
+
+  const doSaveEdit = (alsoCheck=false) => {
+    const ta = document.getElementById('edArea');
+    if (!ta) return;
+    const val = ta.value;
+    delete editingUnitMap[key];
+    const patch = { edited_text: val, loc: meta.loc, section: meta.section, original: meta.original };
+    if (alsoCheck) patch.checked = true;
+    savePatch(kind, key, patch);
+    renderPanel();
+  };
+
+  document.getElementById('saveEditBtn')?.addEventListener('click', () => doSaveEdit(false));
+  document.getElementById('saveAndCheckBtn')?.addEventListener('click', () => doSaveEdit(true));
+  document.getElementById('cancelEditBtn')?.addEventListener('click', () => { delete editingUnitMap[key]; renderPanel(); });
+  document.getElementById('revertBtn')?.addEventListener('click', () => {
+    delete editingUnitMap[key];
+    savePatch(kind, key, { edited_text: meta.original, loc: meta.loc, section: meta.section, original: meta.original });
+    renderPanel();
+  });
+
+  document.getElementById('edArea')?.addEventListener('keydown', e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); doSaveEdit(false); }
+  });
+
+  document.querySelectorAll('[data-toggle-crit]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      expandedCritMap[btn.dataset.toggleCrit] = !expandedCritMap[btn.dataset.toggleCrit];
+      renderPanel();
+    });
+  });
+
+  const conTa = document.getElementById('conArea');
+  const autoSizeCon = () => {
+    if (!conTa) return;
+    conTa.style.height = 'auto';
+    conTa.style.height = Math.min(140, Math.max(24, conTa.scrollHeight)) + 'px';
+  };
+  autoSizeCon();
+  conTa?.addEventListener('focus', () => { document.getElementById('askComposer')?.classList.add('expanded'); discOpenMap[key] = true; });
+  conTa?.addEventListener('input', autoSizeCon);
+
+  document.getElementById('conToggleBtn')?.addEventListener('click', e => {
+    e.stopPropagation();
+    const cur = getRec();
+    const reason = conTa ? conTa.value.trim() : (cur.concern_reason || '');
+    savePatch(kind, key, { concern: !cur.concern, concern_reason: reason, loc: meta.loc, section: meta.section, original: meta.original });
+    renderPanel();
+  });
+
+  document.querySelectorAll('.rchip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!conTa) return;
+      const chip = btn.dataset.chip;
+      if (!conTa.value.includes(chip)) conTa.value = conTa.value.trim() ? (conTa.value.trim() + ' / ' + chip) : chip;
+      autoSizeCon();
+      conTa.focus();
+    });
+  });
+
+  const doAskAgent = () => {
+    if (!conTa) return;
+    const opinion = conTa.value.trim();
+    if (!opinion) { conTa.focus(); return; }
+    conTa.value = '';
+    autoSizeCon();
+    sendOpinionToAgent(kind, key, meta, opinion);
+  };
+  document.getElementById('askAgentBtn')?.addEventListener('click', doAskAgent);
+  conTa?.addEventListener('keydown', e => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); doAskAgent(); }
+  });
+
+  document.getElementById('saveConBtn')?.addEventListener('click', () => {
+    const reason = (conTa ? conTa.value.trim() : '') || (getRec().concern_reason || '');
+    savePatch(kind, key, { concern: true, concern_reason: reason, loc: meta.loc, section: meta.section, original: meta.original });
+    renderPanel();
+  });
+  document.getElementById('clearConBtn')?.addEventListener('click', () => {
+    savePatch(kind, key, { concern: false, concern_reason: '', loc: meta.loc, section: meta.section, original: meta.original });
+    renderPanel();
+  });
+
+  const curThread = userState.threads[key];
+  document.querySelectorAll('[data-prop-apply]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const m = curThread && curThread.messages[Number(btn.dataset.propApply)];
+      if (!m || !m.proposed_text) return;
+      delete editingUnitMap[key];
+      const ops = [{ kind, key, data: { edited_text: m.proposed_text, applied_from: 'host-agent', loc: meta.loc, section: meta.section, original: meta.original } }];
+      (meta.ann_ids || []).forEach(aid => {
+        const a = ANN_MAP[aid];
+        if (a) ops.push({ kind: 'annotation', key: aid, data: { resolved: true, applied_from: 'host-agent', loc: a.loc, title: a.title } });
+      });
+      saveBatch(ops);
+      applyFilters();
+      renderPanel();
+    });
+  });
+  document.querySelectorAll('[data-prop-load]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const m = curThread && curThread.messages[Number(btn.dataset.propLoad)];
+      if (!m || !m.proposed_text) return;
+      loadIntoRevision(m.proposed_text);
+    });
+  });
+  const tl = document.getElementById('threadList');
+  if (tl) tl.scrollTop = tl.scrollHeight;
+
+  document.querySelectorAll('.res-chk').forEach(chk => {
+    chk.addEventListener('change', () => {
+      const a = ANN_MAP[chk.dataset.ann];
+      if (!a) return;
+      if (chk.checked) delete expandedCritMap[a.id];
+      savePatch('annotation', a.id, { resolved: chk.checked, loc: a.loc, title: a.title });
+      applyFilters();
+      renderPanel();
+    });
+  });
+
+  document.querySelectorAll('.instant-apply-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const a = ANN_MAP[btn.dataset.ann];
+      const rid = btn.dataset.instantSrc;
+      if (!a || !a.reviews || !a.reviews[rid]) return;
+      let targetKind = kind, targetKey = key, targetMeta = meta;
+      if (isSent && a.span_text && a.span_text.length > meta.original.length + 10 && PARAS[a.loc]) {
+        targetKind = 'paragraph'; targetKey = a.loc; targetMeta = PARAS[a.loc];
+        ui.mode = 'paragraph'; ui.selectedLoc = a.loc;
+      }
+      delete editingUnitMap[targetKey];
+      const curRec = (targetKind === 'sentence' ? userState.sentences[targetKey] : userState.paragraphs[targetKey]) || {};
+      const curText = (typeof curRec.edited_text === 'string') ? curRec.edited_text : targetMeta.original;
+      const nextText = computeAppliedText(curText, a, rid, targetKind === 'paragraph');
+      saveBatch([
+        { kind: targetKind, key: targetKey, data: { edited_text: nextText, applied_from: rid, loc: targetMeta.loc, section: targetMeta.section, original: targetMeta.original } },
+        { kind: 'annotation', key: a.id, data: { resolved: true, applied_from: rid, loc: a.loc, title: a.title } }
+      ]);
+      applyFilters();
+      renderPanel();
+    });
+  });
+
+  document.querySelectorAll('.apply-sug-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const a = ANN_MAP[btn.dataset.ann];
+      const rid = btn.dataset.applySrc;
+      if (!a || !a.reviews || !a.reviews[rid]) return;
+      const baseText = document.getElementById('edArea') ? document.getElementById('edArea').value : savedText;
+      loadIntoRevision(computeAppliedText(baseText, a, rid, !isSent));
+    });
+  });
+}
+
+function updateTabBtns() {
+  document.getElementById('tabWork').classList.toggle('active', ui.tab === 'work');
+  document.getElementById('tabList').classList.toggle('active', ui.tab === 'list');
+  document.getElementById('tabMine').classList.toggle('active', ui.tab === 'mine');
+}
+
+buildDynamicRailFilters();
+
+document.getElementById('q').addEventListener('input', e => { ui.query = e.target.value.trim(); applyFilters(); saveUiState(); });
+document.getElementById('q').addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (e.target.value) { e.target.value = ''; ui.query = ''; applyFilters(); saveUiState(); }
+    else e.target.blur();
+  }
+});
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    const qEl = document.getElementById('q');
+    if (qEl) { qEl.focus(); qEl.select(); }
+  }
+});
+
+document.querySelectorAll('[data-font-btn]').forEach(btn => {
+  btn.addEventListener('click', () => { ui.readFont = btn.dataset.fontBtn; applyReadTypography(); saveUiState(); });
+});
+document.querySelectorAll('[data-size-btn]').forEach(btn => {
+  btn.addEventListener('click', () => { ui.readSize = btn.dataset.sizeBtn; applyReadTypography(); saveUiState(); });
+});
+document.getElementById('onlyOpenChk')?.addEventListener('change', e => { ui.onlyOpen = e.target.checked; applyFilters(); saveUiState(); });
+document.getElementById('dimDoneChk')?.addEventListener('change', e => { ui.dimDone = e.target.checked; document.body.classList.toggle('dim-done', ui.dimDone); saveUiState(); });
+
+document.getElementById('tabWork').addEventListener('click', () => { ui.tab = 'work'; updateTabBtns(); renderPanel(); document.getElementById('panelBody').scrollTop = 0; saveUiState(); });
+document.getElementById('tabList').addEventListener('click', () => { ui.tab = 'list'; updateTabBtns(); renderPanel(); document.getElementById('panelBody').scrollTop = 0; saveUiState(); });
+document.getElementById('tabMine').addEventListener('click', () => { ui.tab = 'mine'; updateTabBtns(); renderPanel(); document.getElementById('panelBody').scrollTop = 0; saveUiState(); });
+document.getElementById('syncNowBtn')?.addEventListener('click', () => loadServerState());
+
+document.getElementById('railToggleBtn')?.addEventListener('click', () => document.getElementById('leftRail')?.classList.toggle('drawer-open'));
+document.querySelectorAll('.rail-nav-item').forEach(link => {
+  link.addEventListener('click', e => {
+    e.preventDefault();
+    document.getElementById(link.dataset.secId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.querySelectorAll('.rail-nav-item').forEach(x => x.classList.toggle('active', x === link));
+    document.getElementById('leftRail')?.classList.remove('drawer-open');
+  });
+});
+
+let scrollSaveTimer = null;
+document.getElementById('manuscriptPane')?.addEventListener('scroll', () => {
+  if (scrollSaveTimer) clearTimeout(scrollSaveTimer);
+  scrollSaveTimer = setTimeout(saveUiState, 200);
+}, { passive: true });
+window.addEventListener('beforeunload', saveUiState);
+
+document.getElementById('paper').addEventListener('click', e => {
+  const mBtn = e.target.closest('.margin-cnt');
+  if (mBtn) {
+    const loc = mBtn.dataset.loc;
+    const p = PARAS[loc];
+    if (p) {
+      const visSet = new Set(ui.visibleList.map(a => a.id));
+      const openHit = (p.ann_ids || []).find(id => visSet.has(id) && !isAnnResolved(id)) || (p.ann_ids || []).find(id => visSet.has(id));
+      if (openHit) selectAnn(openHit, false);
+      else selectParagraph(loc, false);
+    }
+    return;
+  }
+  const jumpBtn = e.target.closest('[data-jump-ann]');
+  if (jumpBtn) { selectAnn(jumpBtn.dataset.jumpAnn, false); return; }
+  const pEdit = e.target.closest('.p-edit-btn');
+  if (pEdit) { selectParagraph(pEdit.dataset.loc, false); return; }
+  const pOv = e.target.closest('.para-override-slot');
+  if (pOv) { selectParagraph(pOv.dataset.poverride, false); return; }
+  const mark = e.target.closest('mark.hl');
+  const sent = e.target.closest('.sent');
+  if (sent) {
+    const annIds = (mark && !mark.classList.contains('dimmed')) ? mark.dataset.anns.split(',') : null;
+    selectSentence(sent.dataset.sid, annIds, false);
+  }
+});
+
+document.getElementById('paper').addEventListener('change', e => {
+  const chk = e.target.closest('.p-chk');
+  if (chk) {
+    const loc = chk.dataset.loc;
+    const meta = PARAS[loc];
+    if (meta) {
+      savePatch('paragraph', loc, { checked: chk.checked, loc, section: meta.section, original: meta.original });
+      if (ui.selectedLoc === loc && ui.mode === 'paragraph') renderPanel();
+    }
+  }
+});
+
+function step(delta) {
+  if (!ui.visibleList.length) return;
+  ui.cursorIdx = (ui.cursorIdx + delta + ui.visibleList.length) % ui.visibleList.length;
+  selectAnn(ui.visibleList[ui.cursorIdx].id, true);
+}
+document.getElementById('prevBtn')?.addEventListener('click', () => step(-1));
+document.getElementById('nextBtn')?.addEventListener('click', () => step(1));
+
+const hadSavedUi = restoreUiState();
+syncControlsFromUi();
+applyFilters();
+if (hadSavedUi && (SENTS[ui.selectedSid] || PARAS[ui.selectedLoc])) {
+  const m = ui.mode === 'sentence' ? SENTS[ui.selectedSid] : PARAS[ui.selectedLoc];
+  if (m) updateEyebrow(m.section);
+  highlightSelection(null);
+  renderPanel();
+} else if (ANNS.length > 0) {
+  selectAnn(ANNS[0].id, false);
+} else {
+  const firstSid = Object.keys(SENTS)[0];
+  if (firstSid) selectSentence(firstSid, [], false);
+  else renderPanel();
+}
+
+loadServerState().then(() => {
+  if (hadSavedUi && ui.scrollTop > 0) {
+    const mp = document.getElementById('manuscriptPane');
+    if (mp) requestAnimationFrame(() => { mp.scrollTop = ui.scrollTop; });
+  }
+});
+</script>
+</body>
+</html>
