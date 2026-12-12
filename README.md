@@ -2,6 +2,8 @@
 
 긴 마크다운 문서(논문, 보고서, 기술 블로그, 기획서 등)를 브라우저 워크벤치에서 AI 에이전트와 문장·문단 단위로 협업 편집하는 범용 Agent Skill입니다.
 
+![coedit 3단 협업 편집 워크벤치 화면](assets/workbench-screenshot.jpg)
+
 ## 핵심 개념
 
 - **`host` (호스트 CLI):** 사용자와 대화하며 설정을 관리하고, 워크벤치를 띄우며, 웹 UI에서 보낸 질문에 실시간으로 답하고 수정 제안을 남기는 기본 CLI (`agy`, `claude`, `codex`, `gemini`, `custom` 교체 가능).
@@ -31,7 +33,8 @@ ln -s "$PWD/coedit" ~/.agents/skills/coedit
 coedit/
 ├── SKILL.md                    # 에이전트 스킬 진입점
 ├── assets/
-│   └── workbench_template.html # 3단 협업 편집 웹 UI 템플릿
+│   ├── workbench_template.html  # 3단 협업 편집 웹 UI 템플릿
+│   └── workbench-screenshot.jpg # 워크벤치 화면 스크린샷
 ├── references/
 │   ├── config-schema.md        # 설정 스키마 (host / reviewers / server / ui)
 │   ├── reviewer-contract.md    # 리뷰어 JSON 규약 및 어댑터 가이드
