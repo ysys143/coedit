@@ -417,19 +417,24 @@ def main():
     }
 
     template_path = SKILL_ROOT / "assets" / "workbench_template.html"
-    html_doc = (
-        template_path.read_text(encoding="utf-8")
-        .replace("__PAGE_TITLE__", html.escape(brand_title))
-        .replace("__BRAND_TITLE__", html.escape(brand_title))
-        .replace("__HOST_LABEL__", html.escape(host_label))
-        .replace("__DOC_NAME__", html.escape(doc_path.name))
-        .replace("__NAV_HTML__", nav_html)
-        .replace("__DOC_BLOCKS__", "".join(doc_blocks))
-        .replace("__CONFIG_JSON__", json.dumps(client_config, ensure_ascii=False).replace("</", "<\\/"))
-        .replace("__ANNS_JSON__", json.dumps(annotations, ensure_ascii=False).replace("</", "<\\/"))
-        .replace("__SENTS_JSON__", json.dumps(units_sentences, ensure_ascii=False).replace("</", "<\\/"))
-        .replace("__PARAS_JSON__", json.dumps(units_paragraphs, ensure_ascii=False).replace("</", "<\\/"))
-    )
+    template_text = template_path.read_text(encoding="utf-8")
+    replacements = {
+        "__PAGE_TITLE__": html.escape(brand_title),
+        "__BRAND_TITLE__": html.escape(brand_title),
+        "__HOST_LABEL__": html.escape(host_label),
+        "__DOC_NAME__": html.escape(doc_path.name),
+        "__NAV_HTML__": nav_html,
+        "__DOC_BLOCKS__": "".join(doc_blocks),
+        "__CONFIG_JSON__": json.dumps(client_config, ensure_ascii=False).replace("</", "<\\/"),
+        "__ANNS_JSON__": json.dumps(annotations, ensure_ascii=False).replace("</", "<\\/"),
+        "__SENTS_JSON__": json.dumps(units_sentences, ensure_ascii=False).replace("</", "<\\/"),
+        "__PARAS_JSON__": json.dumps(units_paragraphs, ensure_ascii=False).replace("</", "<\\/"),
+    }
+    missing_tokens = [tok for tok in replacements if tok not in template_text]
+    if missing_tokens:
+        raise RuntimeError(f"Template {template_path} is missing required placeholder(s): {', '.join(missing_tokens)}")
+    token_re = re.compile("|".join(re.escape(k) for k in replacements))
+    html_doc = token_re.sub(lambda m: replacements[m.group(0)], template_text)
 
     web_index = sess_dir / "web" / "index.html"
     standalone = sess_dir / "workbench.html"

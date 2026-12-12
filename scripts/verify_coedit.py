@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""Self-contained regression and E2E verification suite for coedit."""
+
+import json
+import pathlib
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+SKILL_ROOT = pathlib.Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = SKILL_ROOT / "scripts"
+TEMPLATE_PATH = SKILL_ROOT / "assets" / "workbench_template.html"
+
+REQUIRED_TOKENS = [
+    "__PAGE_TITLE__",
+    "__BRAND_TITLE__",
+    "__HOST_LABEL__",
+    "__DOC_NAME__",
+    "__NAV_HTML__",
+    "__DOC_BLOCKS__",
+    "__CONFIG_JSON__",
+    "__ANNS_JSON__",
+    "__SENTS_JSON__",
+    "__PARAS_JSON__",
+]
+
+
+def free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def run_py(script: str, *args: str) -> str:
+    cmd = [sys.executable, str(SCRIPTS_DIR / script), *args]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"{script} failed (rc={r.returncode}):\n{r.stderr}\n{r.stdout}")
+    return r.stdout
+
+
+def check_js_syntax(html_text: str, tmp_dir: pathlib.Path, name: str) -> None:
+    m = re.search(r"<script>(.*)</script>", html_text, re.S)
+    assert m, f"Missing <script> tag in {name}"
+    js_path = tmp_dir / f"{name}.js"
+    js_path.write_text(m.group(1), encoding="utf-8")
+    r = subprocess.run(["node", "--check", str(js_path)], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"node --check failed for {name}:\n{r.stderr}")
+
+
+def main() -> None:
+    # 1. Verify SKILL.md and template placeholder integrity
+    skill_bytes = len((SKILL_ROOT / "SKILL.md").read_bytes())
+    assert skill_bytes < 24000, f"SKILL.md exceeds 24KB budget: {skill_bytes}"
+    tpl = TEMPLATE_PATH.read_text(encoding="utf-8")
+    for tok in REQUIRED_TOKENS:
+        cnt = tpl.count(tok)
+        assert cnt == 1, f"Template token {tok} expected 1 occurrence, found {cnt}"
+    print(f"[PASS] Template integrity (10/10 placeholders once each) & SKILL.md ({skill_bytes}B)")
+
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="coedit_verify_"))
+    try:
+        proj = tmp / "proj"
+        proj.mkdir()
+        doc = proj / "draft.md"
+        # Include literal __CONFIG_JSON__ inside document text to verify single-pass substitution safety
+        doc.write_text(
+            "# 협업 편집 회귀 테스트\n\n"
+            "## 1. 서론\n\n"
+            "이 문장은 거버넌스된 개방과 `__CONFIG_JSON__` 리터럴을 함께 다룬다. 두 번째 문장이다.[^1]\n\n"
+            "- 목록 항목 문장도 편집된다.\n\n"
+            "> 인용 문단도 정상 표시된다.\n\n"
+            "| 구분 | 설명 |\n"
+            "| --- | --- |\n"
+            "| 항목 A | 표 셀 문장도 수정 가능하다. |\n\n"
+            "```python\nprint('__ANNS_JSON__')\n```\n\n"
+            "[^1]: 각주 문장이다.\n\n"
+            "## 참고문헌\n\n"
+            "Doe, J. (2026). Example.\n",
+            encoding="utf-8",
+        )
+
+        port = free_port()
+
+        # 2. Config CLI
+        run_py("config_cli.py", "--scope", "project", "--project-dir", str(proj), "init", "--host", "claude", "--port", str(port))
+        run_py("config_cli.py", "--scope", "project", "--project-dir", str(proj), "set-host", "agy")
+        run_py("config_cli.py", "--scope", "project", "--project-dir", str(proj), "add-reviewer", "--id", "rev_a", "--label", "Reviewer A", "--runner", "host-subagent", "--focus", "awkward_korean,clarity")
+        run_py("config_cli.py", "--scope", "project", "--project-dir", str(proj), "add-reviewer", "--id", "rev_b", "--label", "Reviewer B", "--runner", "command", "--cmd-template", "echo '{}' > {output_file}")
+        run_py("config_cli.py", "--scope", "project", "--project-dir", str(proj), "set-ui", "--font", "gothic", "--size", "sm")
+        cfg_out = json.loads(run_py("config_cli.py", "--project-dir", str(proj), "show"))
+        assert cfg_out["effective_config"]["host"]["cli"] == "agy"
+        assert len(cfg_out["effective_config"]["reviewers"]) == 2
+        print("[PASS] config_cli.py")
+
+        # 3. Chunking
+        sess = proj / ".coedit" / "sessions" / "draft"
+        run_py("chunk_doc.py", "--doc", str(doc), "--session-dir", str(sess), "--skip-heading", "^참고문헌$")
+        manifest = json.loads((sess / "chunks_manifest.json").read_text(encoding="utf-8"))
+        assert len(manifest["chunks"]) == 1
+        assert "Doe, J." not in pathlib.Path(manifest["chunks"][0]["path"]).read_text(encoding="utf-8")
+        print("[PASS] chunk_doc.py")
+
+        # 4. Merge reviews (consensus + auto-relocation)
+        (sess / "review_out" / "rev_a").mkdir(parents=True)
+        (sess / "review_out" / "rev_b").mkdir(parents=True)
+        (sess / "review_out" / "rev_a" / "chunk_01.json").write_text(json.dumps({
+            "items": [{
+                "loc": "doc:L5",
+                "category": "awkward_korean",
+                "severity": "high",
+                "expr": "거버넌스된 개방",
+                "quote": "이 문장은 거버넌스된 개방과 `__CONFIG_JSON__` 리터럴을 함께 다룬다.",
+                "issue": "직역 조어다.",
+                "suggestion": "관리된 개방",
+            }]
+        }, ensure_ascii=False), encoding="utf-8")
+        (sess / "review_out" / "rev_b" / "chunk_01.json").write_text(json.dumps({
+            "items": [
+                {
+                    "loc": "doc:L99",
+                    "category": "clarity",
+                    "severity": "medium",
+                    "expr": "거버넌스된 개방",
+                    "quote": "이 문장은 거버넌스된 개방과 `__CONFIG_JSON__` 리터럴을 함께 다룬다.",
+                    "issue": "정의 없는 표현이다.",
+                    "suggestion": "규범적으로 관리된 개방",
+                },
+                {
+                    "loc": "doc:L13",
+                    "category": "clarity",
+                    "severity": "low",
+                    "expr": "표 셀 문장도 수정 가능하다.",
+                    "quote": "표 셀 문장도 수정 가능하다.",
+                    "issue": "더 간결히 쓸 수 있다.",
+                    "suggestion": "표 셀도 바로 고칠 수 있다.",
+                },
+            ]
+        }, ensure_ascii=False), encoding="utf-8")
+        run_py("merge_reviews.py", "--doc", str(doc), "--session-dir", str(sess), "--project-dir", str(proj))
+        merged = json.loads((sess / "reviews_merged.json").read_text(encoding="utf-8"))
+        assert len(merged["annotations"]) == 2
+        assert any(a["consensus"] and a["loc"] == "doc:L5" for a in merged["annotations"])
+        print("[PASS] merge_reviews.py")
+
+        # 5. Build workbench (2-reviewer & 0-reviewer) + literal token preservation + JS check
+        run_py("build_workbench.py", "--doc", str(doc), "--session-dir", str(sess), "--project-dir", str(proj))
+        html_full = (sess / "web" / "index.html").read_text(encoding="utf-8")
+        assert "<code>__CONFIG_JSON__</code>" in html_full, "Document literal __CONFIG_JSON__ was corrupted!"
+        assert "print(&#x27;__ANNS_JSON__&#x27;)" in html_full, "Code fence literal __ANNS_JSON__ was corrupted!"
+        check_js_syntax(html_full, tmp, "two_reviewers")
+
+        sess0 = proj / ".coedit" / "sessions" / "draft_norev"
+        run_py("build_workbench.py", "--doc", str(doc), "--session-dir", str(sess0), "--project-dir", str(proj))
+        html0 = (sess0 / "web" / "index.html").read_text(encoding="utf-8")
+        check_js_syntax(html0, tmp, "zero_reviewers")
+        print("[PASS] build_workbench.py (2-rev & 0-rev + single-pass token safety + node --check)")
+
+        # 6. Server + /api/ask + watch_inbox + post_reply + /api/batch + /api/notes
+        srv = subprocess.Popen(
+            [sys.executable, str(SCRIPTS_DIR / "serve_workbench.py"), "--session-dir", str(sess), "--host", "127.0.0.1", "--port", str(port)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            time.sleep(0.5)
+            base_url = f"http://127.0.0.1:{port}"
+            with urllib.request.urlopen(f"{base_url}/") as resp:
+                assert resp.status == 200
+
+            ask_body = json.dumps({
+                "kind": "sentence",
+                "key": "doc:L5:S1",
+                "loc": "doc:L5",
+                "section": "1. 서론",
+                "original": "이 문장은 거버넌스된 개방과 `__CONFIG_JSON__` 리터럴을 함께 다룬다.",
+                "current_text": "이 문장은 거버넌스된 개방과 `__CONFIG_JSON__` 리터럴을 함께 다룬다.",
+                "opinion": "표현을 다듬어줘",
+            }).encode("utf-8")
+            req = urllib.request.Request(f"{base_url}/api/ask", data=ask_body, headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req) as resp:
+                assert json.loads(resp.read().decode("utf-8"))["ok"]
+
+            watched = json.loads(run_py("watch_inbox.py", "--session-dir", str(sess), "--once"))
+            assert len(watched["pending_asks"]) == 1
+            req_id = watched["pending_asks"][0]["req_id"]
+
+            run_py(
+                "post_reply.py", "--session-dir", str(sess), "--req-id", req_id, "--key", "doc:L5:S1",
+                "--reply", "직역 조어를 풀어 쓰면 자연스럽습니다.",
+                "--proposed", "이 문장은 관리된 개방과 `__CONFIG_JSON__` 리터럴을 함께 다룬다.",
+            )
+            watched_after = json.loads(run_py("watch_inbox.py", "--session-dir", str(sess), "--once"))
+            assert len(watched_after["pending_asks"]) == 0
+
+            batch_body = json.dumps({
+                "ops": [
+                    {"kind": "sentence", "key": "doc:L5:S1", "data": {
+                        "original": "이 문장은 거버넌스된 개방과 `__CONFIG_JSON__` 리터럴을 함께 다룬다.",
+                        "edited_text": "이 문장은 관리된 개방과 `__CONFIG_JSON__` 리터럴을 함께 다룬다.",
+                        "checked": True, "loc": "doc:L5", "section": "1. 서론",
+                    }},
+                    {"kind": "sentence", "key": "doc:L13:C2", "data": {
+                        "original": "표 셀 문장도 수정 가능하다.",
+                        "edited_text": "표 셀도 바로 고칠 수 있다.",
+                        "loc": "doc:L13", "section": "1. 서론",
+                    }},
+                    {"kind": "annotation", "key": "C001", "data": {"resolved": True, "loc": "doc:L5", "title": "거버넌스된 개방"}},
+                ]
+            }).encode("utf-8")
+            req2 = urllib.request.Request(f"{base_url}/api/batch", data=batch_body, headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req2) as resp:
+                assert json.loads(resp.read().decode("utf-8"))["ok"]
+
+            with urllib.request.urlopen(f"{base_url}/api/notes") as resp:
+                assert "관리된 개방과" in resp.read().decode("utf-8")
+            print("[PASS] serve_workbench + /api/ask + watch_inbox + post_reply + /api/batch + /api/notes")
+        finally:
+            srv.terminate()
+            srv.wait(timeout=3)
+
+        # 7. apply_edits.py
+        dry = run_py("apply_edits.py", "--session-dir", str(sess), "--dry-run")
+        assert "doc:L5 (sentence)" in dry and "doc:L13 (table)" in dry
+        out_doc = proj / "draft_coedited.md"
+        run_py("apply_edits.py", "--session-dir", str(sess), "--output", str(out_doc))
+        patched = out_doc.read_text(encoding="utf-8")
+        assert "이 문장은 관리된 개방과 `__CONFIG_JSON__` 리터럴을 함께 다룬다. 두 번째 문장이다.[^1]" in patched
+        assert "| 항목 A | 표 셀도 바로 고칠 수 있다. |" in patched
+        print("[PASS] apply_edits.py")
+
+        print("\nALL COEDIT VERIFICATION CHECKS PASSED.")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()

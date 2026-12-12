@@ -120,6 +120,7 @@ python3 <SKILL_DIR>/scripts/apply_edits.py --session-dir <SESSION_DIR> --dry-run
 
 ## 안전 원칙
 
+- **템플릿 고정:** 사용자의 명시적 요청 없이 `assets/workbench_template.html`을 수정하거나 워크벤치 HTML/CSS/JS를 임의로 새로 생성하지 않습니다. 워크벤치는 항상 `scripts/build_workbench.py`로만 빌드합니다.
 - **구독 런타임 우선:** 외부 유료 API 키를 임의로 호출하지 않습니다. `host-subagent`, `claude -p`, `codex exec` 등 구독 런타임이나 사용자가 명시적으로 지정한 `command` 러너만 사용합니다.
 - **원본 보호:** `apply_edits.py`는 사용자가 명시적으로 반영을 요청할 때만 파일을 수정하며, `--in-place` 실행 시 항상 `.coedit.bak` 백업을 남깁니다.
 - **작업 기록 보존:** 모든 편집·논의·지적 해소 이력은 `<SESSION_DIR>/state.json`과 `<SESSION_DIR>/notes.md`에 실시간으로 저장됩니다.
