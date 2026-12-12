@@ -132,11 +132,11 @@ sequenceDiagram
 | 구분 | 이름 | 역할 |
 | --- | --- | --- |
 | HTTP | `GET /` | 빌드된 자급형 워크벤치 HTML(`web/index.html`) 제공 |
-| HTTP | `GET /api/state` · `GET /api/notes` | 현재 `state.json` 상태 동기화 및 `notes.md` 조회 |
+| HTTP | `GET /api/state` · `GET /api/notes` · `GET /api/health` | 현재 `state.json` 동기화, `notes.md` 조회, 워처 하트비트 생존 상태 확인 |
 | HTTP | `POST /api/update` · `POST /api/batch` | 문장·문단 수정, 고민 표시, 지적 해소 체크 저장 |
 | HTTP | `POST /api/ask` · `POST /api/thread/clear` | 호스트 CLI 질문 큐 적재 및 스레드 초기화 |
 | 파일 | `state.json` · `notes.md` | 편집·논의 정본 상태 및 자동 생성 마크다운 기록 |
-| 파일 | `inbox_queue.json` · `state.lock` | 브라우저→호스트 CLI 질문 전달 큐 및 동시성 보호 파일 락 |
+| 파일 | `inbox_queue.json` · `state.lock` · `watcher.heartbeat` | 질문 전달 큐, 동시성 파일 락, 워처 생존·만료(`watching`/`processing`/`stale`) 하트비트 |
 
 </details>
 

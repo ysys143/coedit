@@ -164,9 +164,20 @@ def main() -> None:
         check_js_syntax(html0, tmp, "zero_reviewers")
         print("[PASS] build_workbench.py (2-rev & 0-rev + single-pass token safety + node --check)")
 
-        # 6. Server + /api/ask + watch_inbox + post_reply + /api/batch + /api/notes
+        # 6. Server + watcher heartbeat lifecycle + /api/health + /api/ask + watch_inbox + post_reply + /api/batch + /api/notes
         srv = subprocess.Popen(
-            [sys.executable, str(SCRIPTS_DIR / "serve_workbench.py"), "--session-dir", str(sess), "--host", "127.0.0.1", "--port", str(port)],
+            [
+                sys.executable,
+                str(SCRIPTS_DIR / "serve_workbench.py"),
+                "--session-dir",
+                str(sess),
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(port),
+                "--heartbeat-ttl",
+                "0.8",
+            ],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -177,22 +188,73 @@ def main() -> None:
             with urllib.request.urlopen(f"{base_url}/") as resp:
                 assert resp.status == 200
 
-            ask_body = json.dumps({
-                "kind": "sentence",
-                "key": "doc:L5:S1",
-                "loc": "doc:L5",
-                "section": "1. 서론",
-                "original": "이 문장은 거버넌스된 개방과 `__CONFIG_JSON__` 리터럴을 함께 다룬다.",
-                "current_text": "이 문장은 거버넌스된 개방과 `__CONFIG_JSON__` 리터럴을 함께 다룬다.",
-                "opinion": "표현을 다듬어줘",
-            }).encode("utf-8")
-            req = urllib.request.Request(f"{base_url}/api/ask", data=ask_body, headers={"Content-Type": "application/json"})
-            with urllib.request.urlopen(req) as resp:
-                assert json.loads(resp.read().decode("utf-8"))["ok"]
+            # 6a. Before watch_inbox starts -> disconnected
+            with urllib.request.urlopen(f"{base_url}/api/health") as resp:
+                h0 = json.loads(resp.read().decode("utf-8"))
+                assert h0["ok"] and h0["watcher"]["state"] == "disconnected" and not h0["watcher"]["alive"]
 
-            watched = json.loads(run_py("watch_inbox.py", "--session-dir", str(sess), "--once"))
-            assert len(watched["pending_asks"]) == 1
-            req_id = watched["pending_asks"][0]["req_id"]
+            # 6b. Start live watch_inbox.py -> watching
+            watcher_proc = subprocess.Popen(
+                [
+                    sys.executable,
+                    str(SCRIPTS_DIR / "watch_inbox.py"),
+                    "--session-dir",
+                    str(sess),
+                    "--interval",
+                    "0.1",
+                    "--heartbeat-interval",
+                    "0.2",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            try:
+                time.sleep(0.35)
+                with urllib.request.urlopen(f"{base_url}/api/health") as resp:
+                    h1 = json.loads(resp.read().decode("utf-8"))
+                    assert h1["watcher"]["state"] == "watching" and h1["watcher"]["alive"], f"Unexpected health: {h1}"
+                with urllib.request.urlopen(f"{base_url}/api/state") as resp:
+                    st_live = json.loads(resp.read().decode("utf-8"))
+                    assert st_live["watcher"]["state"] == "watching" and st_live["watcher"]["alive"]
+
+                # 6c. Submit /api/ask -> live watcher wakes, exits 0 with JSON, heartbeat transitions to processing
+                ask_body = json.dumps({
+                    "kind": "sentence",
+                    "key": "doc:L5:S1",
+                    "loc": "doc:L5",
+                    "section": "1. 서론",
+                    "original": "이 문장은 거버넌스된 개방과 `__CONFIG_JSON__` 리터럴을 함께 다룬다.",
+                    "current_text": "이 문장은 거버넌스된 개방과 `__CONFIG_JSON__` 리터럴을 함께 다룬다.",
+                    "opinion": "표현을 다듬어줘",
+                }).encode("utf-8")
+                req = urllib.request.Request(f"{base_url}/api/ask", data=ask_body, headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(req) as resp:
+                    assert json.loads(resp.read().decode("utf-8"))["ok"]
+
+                w_out, w_err = watcher_proc.communicate(timeout=5)
+                assert watcher_proc.returncode == 0, f"watch_inbox failed: {w_err}"
+                watched = json.loads(w_out)
+                assert len(watched["pending_asks"]) == 1
+                req_id = watched["pending_asks"][0]["req_id"]
+
+                with urllib.request.urlopen(f"{base_url}/api/health") as resp:
+                    h2 = json.loads(resp.read().decode("utf-8"))
+                    assert h2["watcher"]["state"] == "processing" and h2["watcher"]["alive"], f"Unexpected processing health: {h2}"
+            finally:
+                if watcher_proc.poll() is None:
+                    watcher_proc.terminate()
+                    watcher_proc.wait(timeout=3)
+
+            # 6d. Negative staleness test (simulated crash / missed re-arm) -> stale
+            hb_path = sess / "watcher.heartbeat"
+            hb_stale = json.loads(hb_path.read_text(encoding="utf-8"))
+            hb_stale["status"] = "watching"
+            hb_stale["ts_epoch"] = time.time() - 10.0
+            hb_path.write_text(json.dumps(hb_stale), encoding="utf-8")
+            with urllib.request.urlopen(f"{base_url}/api/health") as resp:
+                h3 = json.loads(resp.read().decode("utf-8"))
+                assert h3["watcher"]["state"] == "stale" and not h3["watcher"]["alive"], f"Expected stale: {h3}"
 
             run_py(
                 "post_reply.py", "--session-dir", str(sess), "--req-id", req_id, "--key", "doc:L5:S1",
@@ -201,6 +263,36 @@ def main() -> None:
             )
             watched_after = json.loads(run_py("watch_inbox.py", "--session-dir", str(sess), "--once"))
             assert len(watched_after["pending_asks"]) == 0
+
+            # 6e. Clean SIGTERM on idle watcher -> immediately disconnected
+            watcher_proc2 = subprocess.Popen(
+                [
+                    sys.executable,
+                    str(SCRIPTS_DIR / "watch_inbox.py"),
+                    "--session-dir",
+                    str(sess),
+                    "--interval",
+                    "0.1",
+                    "--heartbeat-interval",
+                    "0.2",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            try:
+                time.sleep(0.35)
+                with urllib.request.urlopen(f"{base_url}/api/health") as resp:
+                    h_rearm = json.loads(resp.read().decode("utf-8"))
+                    assert h_rearm["watcher"]["state"] == "watching" and h_rearm["watcher"]["alive"]
+                watcher_proc2.terminate()
+                watcher_proc2.wait(timeout=3)
+            finally:
+                if watcher_proc2.poll() is None:
+                    watcher_proc2.kill()
+            with urllib.request.urlopen(f"{base_url}/api/health") as resp:
+                h4 = json.loads(resp.read().decode("utf-8"))
+                assert h4["watcher"]["state"] == "disconnected" and not h4["watcher"]["alive"], f"Expected disconnected after SIGTERM: {h4}"
 
             batch_body = json.dumps({
                 "ops": [
@@ -223,7 +315,7 @@ def main() -> None:
 
             with urllib.request.urlopen(f"{base_url}/api/notes") as resp:
                 assert "관리된 개방과" in resp.read().decode("utf-8")
-            print("[PASS] serve_workbench + /api/ask + watch_inbox + post_reply + /api/batch + /api/notes")
+            print("[PASS] serve_workbench + watcher heartbeat (disconnected/watching/processing/stale/SIGTERM) + /api/health + /api/ask + post_reply + /api/batch")
         finally:
             srv.terminate()
             srv.wait(timeout=3)

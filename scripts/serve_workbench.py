@@ -6,6 +6,7 @@ import datetime
 import json
 import pathlib
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
@@ -121,7 +122,70 @@ def export_notes_md(state: dict, notes_path: pathlib.Path, title: str = "coedit"
     atomic_write(notes_path, "\n".join(lines))
 
 
-def make_handler(sess_dir: pathlib.Path, title: str):
+def read_watcher_status(
+    sess_dir: pathlib.Path,
+    stale_seconds: float = 6.0,
+    processing_grace_seconds: float = 120.0,
+) -> dict:
+    hb_path = sess_dir / "watcher.heartbeat"
+    if not hb_path.exists():
+        return {
+            "state": "disconnected",
+            "alive": False,
+            "age_seconds": None,
+            "pid": None,
+            "ts": "",
+        }
+    data = load_json_file(hb_path, {})
+    if not isinstance(data, dict) or "ts_epoch" not in data:
+        return {
+            "state": "disconnected",
+            "alive": False,
+            "age_seconds": None,
+            "pid": None,
+            "ts": "",
+        }
+    raw_status = str(data.get("status", "")).strip()
+    ts_epoch = float(data.get("ts_epoch", 0.0))
+    age = max(0.0, time.time() - ts_epoch)
+    hb_interval = float(data.get("heartbeat_interval", 2.0) or 2.0)
+    pid = data.get("pid")
+    ts = str(data.get("ts", ""))
+
+    if raw_status == "stopped":
+        return {
+            "state": "disconnected",
+            "alive": False,
+            "age_seconds": round(age, 2),
+            "pid": pid,
+            "ts": ts,
+        }
+    if raw_status == "processing":
+        alive = age <= processing_grace_seconds
+        return {
+            "state": "processing" if alive else "stale",
+            "alive": alive,
+            "age_seconds": round(age, 2),
+            "pid": pid,
+            "ts": ts,
+        }
+    effective_ttl = max(float(stale_seconds), hb_interval * 3.0)
+    alive = raw_status == "watching" and age <= effective_ttl
+    return {
+        "state": "watching" if alive else "stale",
+        "alive": alive,
+        "age_seconds": round(age, 2),
+        "pid": pid,
+        "ts": ts,
+    }
+
+
+def make_handler(
+    sess_dir: pathlib.Path,
+    title: str,
+    heartbeat_ttl: float = 6.0,
+    processing_grace: float = 120.0,
+):
     index_path = sess_dir / "web" / "index.html"
     state_path = sess_dir / "state.json"
     notes_path = sess_dir / "notes.md"
@@ -156,10 +220,25 @@ def make_handler(sess_dir: pathlib.Path, title: str):
                 self.wfile.write(body)
                 return
 
+            if path == "/api/health":
+                q = load_json_file(queue_path, [])
+                pending_count = len(q) if isinstance(q, list) else 0
+                self.send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "watcher": read_watcher_status(sess_dir, heartbeat_ttl, processing_grace),
+                        "pending_asks": pending_count,
+                    },
+                )
+                return
+
             if path == "/api/state":
                 with file_lock(lock_path):
                     st = load_state(state_path)
-                self.send_json(200, st)
+                payload = dict(st)
+                payload["watcher"] = read_watcher_status(sess_dir, heartbeat_ttl, processing_grace)
+                self.send_json(200, payload)
                 return
 
             if path == "/api/notes":
@@ -300,6 +379,18 @@ def main():
     ap.add_argument("--project-dir", default="")
     ap.add_argument("--host", default="")
     ap.add_argument("--port", type=int, default=0)
+    ap.add_argument(
+        "--heartbeat-ttl",
+        type=float,
+        default=6.0,
+        help="Seconds before a quiet watcher.heartbeat is treated as stale",
+    )
+    ap.add_argument(
+        "--processing-grace",
+        type=float,
+        default=120.0,
+        help="Seconds a processing watcher stays alive before becoming stale",
+    )
     args = ap.parse_args()
 
     sess_dir = pathlib.Path(args.session_dir).resolve()
@@ -324,7 +415,10 @@ def main():
             atomic_write(queue_path, "[]")
         export_notes_md(st, notes_path, title)
 
-    srv = ThreadingHTTPServer((bind_host, bind_port), make_handler(sess_dir, title))
+    srv = ThreadingHTTPServer(
+        (bind_host, bind_port),
+        make_handler(sess_dir, title, heartbeat_ttl=args.heartbeat_ttl, processing_grace=args.processing_grace),
+    )
     print(f"coedit workbench listening on http://{bind_host}:{bind_port}/ (session={sess_dir})", flush=True)
     srv.serve_forever()
 
