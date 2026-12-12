@@ -349,17 +349,59 @@ def main() -> None:
         assert "duplicate sentence" in bad_proc.stdout
         assert "editorial memo" in bad_proc.stdout
 
-        # 9. Workbench JS helper runtime verification (table pipe strip + multi-sentence promotion)
-        js_m = re.search(r"(function sanitizeTableCellText\(.*?function computeAppliedText\(.*?\n\})", html_full, re.S)
+        # 9. Workbench JS helper runtime verification (table pipe strip, paragraph promotion, edit preservation, phrase-vs-sentence)
+        js_m = re.search(r"(function preserveFootnotes\(.*?function computeAppliedText\(.*?\n\})", html_full, re.S)
         assert js_m, "Missing guardrail helpers in built workbench HTML"
         node_test = (
-            js_m.group(1)
+            "const PARAS = {\n"
+            "  'doc:L10': {\n"
+            "    original: 'First, original opening sentence. Second, middle context sentence. Third, paragraph-level evidence cross-check records, along with the verification and typesetting scripts, are archived separately and available upon request. Fourth, closing sentence.',\n"
+            "    sent_ids: ['doc:L10:S1', 'doc:L10:S2', 'doc:L10:S3', 'doc:L10:S4']\n"
+            "  }\n"
+            "};\n"
+            "const SENTS = {\n"
+            "  'doc:L10:S1': { original: 'First, original opening sentence.' },\n"
+            "  'doc:L10:S2': { original: 'Second, middle context sentence.' },\n"
+            "  'doc:L10:S3': { original: 'Third, paragraph-level evidence cross-check records, along with the verification and typesetting scripts, are archived separately and available upon request.' },\n"
+            "  'doc:L10:S4': { original: 'Fourth, closing sentence.' }\n"
+            "};\n"
+            "const userState = {\n"
+            "  sentences: { 'doc:L10:S1': { edited_text: 'First, user already polished this opening sentence.', updated_at: '2026-12-13 01:00:00' } },\n"
+            "  paragraphs: {}\n"
+            "};\n"
+            + js_m.group(1)
             + "\n"
+            # 9a. Table pipe strip
             + "if (sanitizeTableCellText('셀 값 |') !== '셀 값') process.exit(11);\n"
-            + "const para = '첫 문장입니다. 둘째 문장은 핵심 조건을 설명합니다. 셋째 문장은 결론입니다.';\n"
-            + "const sug = '둘째 문장은 핵심 조건을 설명합니다. 셋째 문장을 더 구체화한 결론입니다.';\n"
-            + "if (!suggestionNeedsParagraphScope(sug, para, '셋째 문장은 결론입니다.')) process.exit(12);\n"
-            + "if (suggestionNeedsParagraphScope('짧은 단일 문장 수정입니다.', para, '첫 문장입니다.')) process.exit(13);\n"
+            # 9b. Multi-sentence sibling overlap detection + no false positive on length-only rewrite
+            + "const para = '첫 문장입니다. 둘째 문장은 핵심 조건을 자세히 설명합니다. 셋째 문장은 최종 결론입니다. 넷째 문장은 보충 설명입니다.';\n"
+            + "const sugOverlap = '둘째 문장은 핵심 조건을 자세히 설명합니다. 셋째 문장을 더 구체화한 최종 결론입니다.';\n"
+            + "if (!suggestionNeedsParagraphScope(sugOverlap, para, '셋째 문장은 최종 결론입니다.')) process.exit(12);\n"
+            + "if (suggestionNeedsParagraphScope('짧은 문장 하나를 두 문장으로 늘렸습니다. 형제 문장과는 전혀 겹치지 않습니다.', para, '첫 문장입니다.')) process.exit(13);\n"
+            # 9c. Abbreviations must not falsely split into multiple sentences
+            + "if (splitRoughSentences('Use e.g. Fig. 1 and Sec. 2 to verify the result.').length !== 1) process.exit(14);\n"
+            # 9d. Screenshot regression: phrase expr + full-sentence suggestion must stay in sentence scope and preserve prior S1 edit in paragraph mode
+            + "const composed = composeCurrentParagraphText('doc:L10');\n"
+            + "if (!composed.startsWith('First, user already polished this opening sentence.')) process.exit(15);\n"
+            + "const annShot = { span_text: 'paragraph-level evidence cross-check records', quote: SENTS['doc:L10:S3'].original, reviews: { r1: { expr: 'paragraph-level evidence cross-check records', quote: SENTS['doc:L10:S3'].original, suggestion: 'Third, logs of paragraph-level evidence cross-checking, along with the verification and typesetting scripts, are archived separately and available upon request.' } } };\n"
+            + "if (suggestionNeedsParagraphScope(annShot.reviews.r1.suggestion, composed, SENTS['doc:L10:S3'].original)) process.exit(16);\n"
+            + "const paraApplied = computeAppliedText(composed, annShot, 'r1', true, false);\n"
+            + "if (!paraApplied.includes('First, user already polished this opening sentence.')) process.exit(17);\n"
+            + "if (!paraApplied.includes('Fourth, closing sentence.')) process.exit(18);\n"
+            + "if (!paraApplied.includes('Third, logs of paragraph-level evidence cross-checking')) process.exit(19);\n"
+            + "if (paraApplied.includes('Third, Third,')) process.exit(20);\n"
+            # 9e. Partial multi-sentence rewrite inside 4-sentence paragraph preserves untouched S1 & S4
+            + "const annPartial = { span_text: '셋째 문장은 최종 결론입니다.', quote: '셋째 문장은 최종 결론입니다.', reviews: { r1: { expr: '셋째 문장은 최종 결론입니다.', suggestion: sugOverlap } } };\n"
+            + "const partialRes = computeAppliedText(para, annPartial, 'r1', true, false);\n"
+            + "if (!partialRes.startsWith('첫 문장입니다.') || !partialRes.endsWith('넷째 문장은 보충 설명입니다.')) process.exit(21);\n"
+            # 9f. Full sentence containing ' / ' must not be truncated
+            + "const annSlash = { span_text: '검색창', quote: '상단 검색창에서 이동한다.', reviews: { r1: { expr: '검색창', suggestion: '상단 검색창(`Cmd+K` / `Ctrl+K`)에서 바로 이동한다.' } } };\n"
+            + "const slashRes = computeAppliedText('상단 검색창에서 이동한다.', annSlash, 'r1', false, false);\n"
+            + "if (!slashRes.includes('`Cmd+K` / `Ctrl+K`')) process.exit(22);\n"
+            # 9g. Paragraph mode with empty quote & phrase-only span must replace containing sentence, never splice full sentence into phrase
+            + "const annNoQuote = { span_text: 'paragraph-level evidence cross-check records', quote: '', reviews: { r1: { expr: 'paragraph-level evidence cross-check records', quote: '', suggestion: 'Third, logs of paragraph-level evidence cross-checking, along with the verification and typesetting scripts, are archived separately and available upon request.' } } };\n"
+            + "const noQuoteRes = computeAppliedText(composed, annNoQuote, 'r1', true, false);\n"
+            + "if (!noQuoteRes.includes('First, user already polished this opening sentence.') || !noQuoteRes.includes('Fourth, closing sentence.') || noQuoteRes.includes('Third, Third,')) process.exit(23);\n"
             + "console.log('JS_GUARDRAIL_OK');\n"
         )
         js_run = subprocess.run(["node", "-e", node_test], capture_output=True, text=True)

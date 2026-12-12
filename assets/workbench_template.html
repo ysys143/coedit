@@ -1910,7 +1910,9 @@ function renderWorkbench() {
   if (!meta) return '<div class="empty-note">본문에서 아무 문장이나 클릭하면 에이전트와 논의하고 수정안을 확정할 수 있습니다.</div>';
 
   const rec = (isSent ? userState.sentences[key] : userState.paragraphs[key]) || {};
-  const savedText = (typeof rec.edited_text === 'string') ? rec.edited_text : meta.original;
+  const savedText = isSent
+    ? ((typeof rec.edited_text === 'string') ? rec.edited_text : meta.original)
+    : composeCurrentParagraphText(key);
   const hasSavedEdit = savedText !== meta.original;
   const isEditing = !!editingUnitMap[key];
   const annIds = meta.ann_ids || [];
@@ -2189,8 +2191,56 @@ function sanitizeTableCellText(txt) {
   return String(txt || '').trim().replace(/^\s*\|+\s*/, '').replace(/\s*\|+\s*$/, '').trim();
 }
 
+function composeCurrentParagraphText(loc) {
+  const pMeta = PARAS[loc];
+  if (!pMeta) return '';
+  const pRec = userState.paragraphs[loc] || {};
+  const sentIds = pMeta.sent_ids || [];
+  let maxSentTs = '';
+  for (const sid of sentIds) {
+    const sRec = userState.sentences[sid];
+    const sMeta = SENTS[sid];
+    if (sRec && sMeta && typeof sRec.edited_text === 'string' && sRec.edited_text !== sMeta.original) {
+      if ((sRec.updated_at || '') > maxSentTs) maxSentTs = sRec.updated_at || '';
+    }
+  }
+  if (typeof pRec.edited_text === 'string' && (!maxSentTs || (pRec.updated_at || '') >= maxSentTs)) {
+    return pRec.edited_text;
+  }
+  let composed = pMeta.original;
+  let cursor = 0;
+  for (const sid of sentIds) {
+    const sMeta = SENTS[sid];
+    const sRec = userState.sentences[sid];
+    if (!sMeta) continue;
+    const pos = composed.indexOf(sMeta.original, cursor);
+    if (pos === -1) continue;
+    if (sRec && typeof sRec.edited_text === 'string' && sRec.edited_text !== sMeta.original) {
+      composed = composed.slice(0, pos) + sRec.edited_text + composed.slice(pos + sMeta.original.length);
+      cursor = pos + sRec.edited_text.length;
+    } else {
+      cursor = pos + sMeta.original.length;
+    }
+  }
+  return composed;
+}
+
 function splitRoughSentences(txt) {
-  return String(txt || '').trim().split(/(?<=[.?!])\s+/).map(s => s.trim()).filter(Boolean);
+  const s = String(txt || '').trim();
+  if (!s) return [];
+  const abbrevRe = /\b(?:e\.g|i\.e|etc|vs|fig|eq|sec|dr|mr|mrs|ms|prof|no|al|sr|jr|st|[a-z])\.$/i;
+  const rawParts = s.split(/(?<=[.?!])\s+/);
+  const out = [];
+  for (const part of rawParts) {
+    const t = part.trim();
+    if (!t) continue;
+    if (out.length && abbrevRe.test(out[out.length - 1])) {
+      out[out.length - 1] += ' ' + t;
+    } else {
+      out.push(t);
+    }
+  }
+  return out;
 }
 
 function sentTokenSet(txt) {
@@ -2198,53 +2248,126 @@ function sentTokenSet(txt) {
   return new Set(m || []);
 }
 
+function tokenOverlapRatio(aTxt, bTxt, minTokens = 4) {
+  const ta = sentTokenSet(aTxt);
+  const tb = sentTokenSet(bTxt);
+  if (ta.size < minTokens || tb.size < minTokens) return 0;
+  let inter = 0;
+  ta.forEach(tok => { if (tb.has(tok)) inter++; });
+  return inter / Math.min(ta.size, tb.size);
+}
+
+function findOverlappedSiblingIndices(cleanSug, paraSents, sentOrig) {
+  const sugSents = splitRoughSentences(cleanSug);
+  const normSent = String(sentOrig || '').replace(/\s+/g, ' ').trim();
+  const hits = [];
+  for (let i = 0; i < paraSents.length; i++) {
+    const sib = paraSents[i];
+    if (normSent && sib.replace(/\s+/g, ' ').trim() === normSent) continue;
+    for (const sug of sugSents) {
+      if (tokenOverlapRatio(sug, sib, 4) >= 0.55) {
+        hits.push(i);
+        break;
+      }
+    }
+  }
+  return hits;
+}
+
 function suggestionNeedsParagraphScope(cleanSug, paraOrig, sentOrig) {
   const sugSents = splitRoughSentences(cleanSug);
   const paraSents = splitRoughSentences(paraOrig);
   if (sugSents.length < 2 || paraSents.length < 2) return false;
-  const normSent = String(sentOrig || '').replace(/\s+/g, ' ').trim();
-  const siblings = paraSents.filter(s => s.replace(/\s+/g, ' ').trim() !== normSent);
-  for (const sug of sugSents) {
-    const tSug = sentTokenSet(sug);
-    if (tSug.size < 3) continue;
-    for (const sib of siblings) {
-      const tSib = sentTokenSet(sib);
-      if (tSib.size < 3) continue;
-      let inter = 0;
-      tSug.forEach(tok => { if (tSib.has(tok)) inter++; });
-      const overlap = inter / Math.min(tSug.size, tSib.size);
-      if (overlap >= 0.5) return true;
-    }
-  }
-  return cleanSug.length > String(sentOrig || '').length * 1.45;
+  return findOverlappedSiblingIndices(cleanSug, paraSents, sentOrig).length > 0;
+}
+
+function replaceSentenceRangeInParagraph(curText, curSents, startIdx, endIdx, replacement) {
+  const head = curSents.slice(0, startIdx).join(' ');
+  const tail = curSents.slice(endIdx + 1).join(' ');
+  return [head, replacement.trim(), tail].filter(Boolean).join(' ');
 }
 
 function computeAppliedText(curText, a, rid, isPara, isCell) {
   const box = a && a.reviews && a.reviews[rid];
   if (!box || !box.suggestion) return curText;
   let cleanSug = box.suggestion.trim();
-  if (cleanSug.includes(' / ')) cleanSug = cleanSug.split(' / ')[0].trim();
+  if (cleanSug.includes(' / ') && !/[.?!]$/.test(cleanSug) && !cleanSug.includes('`')) {
+    cleanSug = cleanSug.split(' / ')[0].trim();
+  }
   if (isCell) cleanSug = sanitizeTableCellText(cleanSug);
   const expr = (box.expr || '').trim();
   const span = (a.span_text || '').trim();
   const quote = (box.quote || a.quote || '').trim();
-
-  let res = cleanSug;
   const sugEndsSent = /[.?!]$/.test(cleanSug);
-  if (expr && curText.includes(expr) && (!sugEndsSent || (cleanSug.length < curText.length * 0.72 && expr.length < curText.length * 0.72))) {
-    res = curText.replace(expr, cleanSug);
-  } else if (isPara) {
+  const refSent = quote || span || '';
+  const exprIsSubPhrase = Boolean(expr && refSent && refSent.length > expr.length && expr.length < refSent.length * 0.78);
+
+  let res = curText;
+  if (!isPara) {
+    if (!sugEndsSent && expr && curText.includes(expr)) {
+      res = curText.replace(expr, cleanSug);
+    } else if (expr && curText.includes(expr) && !exprIsSubPhrase && cleanSug.length < curText.length * 0.72 && expr.length < curText.length * 0.72) {
+      res = curText.replace(expr, cleanSug);
+    } else {
+      res = cleanSug;
+    }
+  } else {
     const sugSents = splitRoughSentences(cleanSug);
     const curSents = splitRoughSentences(curText);
-    const spanSents = splitRoughSentences(span || quote);
-    if (sugSents.length >= 2 && curSents.length >= 2 && spanSents.length <= 1 && suggestionNeedsParagraphScope(cleanSug, curText, span || quote)) {
-      res = cleanSug;
-    } else if (span && curText.includes(span)) {
-      res = curText.replace(span, cleanSug);
-    } else if (quote && curText.includes(quote)) {
-      res = curText.replace(quote, cleanSug);
-    } else if (expr && curText.includes(expr)) {
+    if (sugSents.length >= 2 && curSents.length >= 2) {
+      const covered = new Set();
+      for (let i = 0; i < curSents.length; i++) {
+        const s = curSents[i];
+        if ((quote && s.includes(quote)) || (span && s.includes(span)) || (expr && s.includes(expr))) {
+          covered.add(i);
+          continue;
+        }
+        for (const sug of sugSents) {
+          if (tokenOverlapRatio(sug, s, 4) >= 0.55) {
+            covered.add(i);
+            break;
+          }
+        }
+      }
+      if (covered.size > 0) {
+        const idxs = [...covered].sort((x, y) => x - y);
+        res = replaceSentenceRangeInParagraph(curText, curSents, idxs[0], idxs[idxs.length - 1], cleanSug);
+      } else if (span && curText.includes(span)) {
+        res = curText.replace(span, cleanSug);
+      } else if (quote && curText.includes(quote)) {
+        res = curText.replace(quote, cleanSug);
+      } else {
+        res = curText;
+      }
+    } else if (!sugEndsSent && expr && curText.includes(expr)) {
       res = curText.replace(expr, cleanSug);
+    } else if (quote && curText.includes(quote) && (!sugEndsSent || quote.length >= curText.length * 0.78 || curSents.some(s => s.includes(quote) && quote.length >= s.length * 0.78))) {
+      res = curText.replace(quote, cleanSug);
+    } else if (span && curText.includes(span) && (!sugEndsSent || span.length >= curText.length * 0.78 || curSents.some(s => s.includes(span) && span.length >= s.length * 0.78))) {
+      res = curText.replace(span, cleanSug);
+    } else if ((expr && curText.includes(expr)) || (span && curText.includes(span)) || (quote && curText.includes(quote))) {
+      const needle = (expr && curText.includes(expr)) ? expr : ((span && curText.includes(span)) ? span : quote);
+      if (sugEndsSent && curSents.length >= 2) {
+        const idx = curSents.findIndex(s => s.includes(needle));
+        res = idx !== -1 ? replaceSentenceRangeInParagraph(curText, curSents, idx, idx, cleanSug) : curText.replace(needle, cleanSug);
+      } else {
+        res = curText.replace(needle, cleanSug);
+      }
+    } else if (curSents.length >= 2) {
+      let bestIdx = -1;
+      let bestScore = 0;
+      const probe = quote || span || expr || cleanSug;
+      for (let i = 0; i < curSents.length; i++) {
+        const sc = Math.max(tokenOverlapRatio(probe, curSents[i], 3), tokenOverlapRatio(cleanSug, curSents[i], 3));
+        if (sc > bestScore) { bestScore = sc; bestIdx = i; }
+      }
+      if (bestIdx !== -1 && bestScore >= 0.35) {
+        res = replaceSentenceRangeInParagraph(curText, curSents, bestIdx, bestIdx, cleanSug);
+      } else {
+        res = curText;
+      }
+    } else {
+      res = cleanSug;
     }
   }
   if (isCell) res = sanitizeTableCellText(res);
@@ -2259,7 +2382,9 @@ function wireWorkbench() {
   if (!meta) return;
 
   const getRec = () => (isSent ? userState.sentences[key] : userState.paragraphs[key]) || {};
-  const savedText = (typeof getRec().edited_text === 'string') ? getRec().edited_text : meta.original;
+  const savedText = isSent
+    ? ((typeof getRec().edited_text === 'string') ? getRec().edited_text : meta.original)
+    : composeCurrentParagraphText(key);
 
   const autoSizeEd = () => {
     const ta = document.getElementById('edArea');
@@ -2469,14 +2594,15 @@ function wireWorkbench() {
       let targetKind = kind, targetKey = key, targetMeta = meta;
       const rawSug = (a.reviews[rid].suggestion || '').trim();
       const promoteForSpan = isSent && a.span_text && a.span_text.length > meta.original.length + 10 && PARAS[a.loc];
-      const promoteForMulti = isSent && !/:C\d+$/.test(key) && PARAS[a.loc] && suggestionNeedsParagraphScope(rawSug, PARAS[a.loc].original, meta.original);
+      const promoteForMulti = isSent && !/:C\d+$/.test(key) && PARAS[a.loc] && suggestionNeedsParagraphScope(rawSug, composeCurrentParagraphText(a.loc), meta.original);
       if (promoteForSpan || promoteForMulti) {
         targetKind = 'paragraph'; targetKey = a.loc; targetMeta = PARAS[a.loc];
         ui.mode = 'paragraph'; ui.selectedLoc = a.loc;
       }
       const isCell = targetKind === 'sentence' && /:C\d+$/.test(targetKey);
-      const curRec = (targetKind === 'sentence' ? userState.sentences[targetKey] : userState.paragraphs[targetKey]) || {};
-      const curText = (typeof curRec.edited_text === 'string') ? curRec.edited_text : targetMeta.original;
+      const curText = targetKind === 'paragraph'
+        ? composeCurrentParagraphText(targetKey)
+        : ((typeof (userState.sentences[targetKey] || {}).edited_text === 'string') ? userState.sentences[targetKey].edited_text : targetMeta.original);
       const nextText = computeAppliedText(curText, a, rid, targetKind === 'paragraph', isCell);
       if (promoteForMulti) {
         loadPromotedParagraphRevision(a.loc, nextText);
@@ -2499,9 +2625,8 @@ function wireWorkbench() {
       if (!a || !a.reviews || !a.reviews[rid]) return;
       const rawSug = (a.reviews[rid].suggestion || '').trim();
       const isCell = isSent && /:C\d+$/.test(key);
-      if (isSent && !isCell && PARAS[a.loc] && suggestionNeedsParagraphScope(rawSug, PARAS[a.loc].original, meta.original)) {
-        const pRec = userState.paragraphs[a.loc] || {};
-        const pBase = (typeof pRec.edited_text === 'string') ? pRec.edited_text : PARAS[a.loc].original;
+      if (isSent && !isCell && PARAS[a.loc] && suggestionNeedsParagraphScope(rawSug, composeCurrentParagraphText(a.loc), meta.original)) {
+        const pBase = composeCurrentParagraphText(a.loc);
         loadPromotedParagraphRevision(a.loc, computeAppliedText(pBase, a, rid, true, false));
         return;
       }
