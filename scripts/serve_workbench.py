@@ -4,15 +4,26 @@
 import argparse
 import datetime
 import json
+import os
 import pathlib
+import signal
 import sys
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from coedit_lib import atomic_write, file_lock, load_effective_config, load_json_file, now_iso
+from coedit_lib import (
+    atomic_write,
+    file_lock,
+    load_effective_config,
+    load_json_file,
+    now_iso,
+    pid_alive,
+    resolve_owner_pid,
+)
 
 
 def load_state(state_path: pathlib.Path) -> dict:
@@ -185,12 +196,19 @@ def make_handler(
     title: str,
     heartbeat_ttl: float = 6.0,
     processing_grace: float = 120.0,
+    last_activity: list[float] | None = None,
+    server_meta: dict | None = None,
 ):
     index_path = sess_dir / "web" / "index.html"
     state_path = sess_dir / "state.json"
     notes_path = sess_dir / "notes.md"
     queue_path = sess_dir / "inbox_queue.json"
     lock_path = sess_dir / "state.lock"
+    srv_info = server_meta or {"pid": os.getpid(), "owner_pid": None, "idle_timeout": 0.0}
+
+    def touch_activity() -> None:
+        if last_activity is not None:
+            last_activity[0] = time.monotonic()
 
     class CoeditHandler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
@@ -207,6 +225,21 @@ def make_handler(
 
         def do_GET(self):
             path = self.path.split("?", 1)[0]
+            if path == "/api/health":
+                q = load_json_file(queue_path, [])
+                pending_count = len(q) if isinstance(q, list) else 0
+                self.send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "watcher": read_watcher_status(sess_dir, heartbeat_ttl, processing_grace),
+                        "pending_asks": pending_count,
+                        "server": srv_info,
+                    },
+                )
+                return
+
+            touch_activity()
             if path in ("/", "/index.html"):
                 if not index_path.exists():
                     self.send_error(404, "workbench index.html not found")
@@ -218,19 +251,6 @@ def make_handler(
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
-                return
-
-            if path == "/api/health":
-                q = load_json_file(queue_path, [])
-                pending_count = len(q) if isinstance(q, list) else 0
-                self.send_json(
-                    200,
-                    {
-                        "ok": True,
-                        "watcher": read_watcher_status(sess_dir, heartbeat_ttl, processing_grace),
-                        "pending_asks": pending_count,
-                    },
-                )
                 return
 
             if path == "/api/state":
@@ -257,6 +277,7 @@ def make_handler(
             self.send_error(404, "Not found")
 
         def do_POST(self):
+            touch_activity()
             path = self.path.split("?", 1)[0]
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -391,6 +412,18 @@ def main():
         default=120.0,
         help="Seconds a processing watcher stays alive before becoming stale",
     )
+    ap.add_argument(
+        "--owner-pid",
+        type=int,
+        default=-1,
+        help="Host CLI PID to bind lifecycle to (-1=auto-detect host CLI, 0=disabled)",
+    )
+    ap.add_argument(
+        "--idle-timeout",
+        type=float,
+        default=3600.0,
+        help="Auto-shutdown after N idle seconds with no non-health HTTP activity (0=disabled)",
+    )
     args = ap.parse_args()
 
     sess_dir = pathlib.Path(args.session_dir).resolve()
@@ -401,11 +434,14 @@ def main():
 
     bind_host = args.host or cfg.get("server", {}).get("host", "127.0.0.1")
     bind_port = args.port or int(cfg.get("server", {}).get("port", 8765))
+    owner_pid = resolve_owner_pid(args.owner_pid)
+    idle_timeout = max(0.0, float(args.idle_timeout))
 
     state_path = sess_dir / "state.json"
     notes_path = sess_dir / "notes.md"
     queue_path = sess_dir / "inbox_queue.json"
     lock_path = sess_dir / "state.lock"
+    server_pid_path = sess_dir / "server.pid"
 
     with file_lock(lock_path):
         st = load_state(state_path)
@@ -415,12 +451,69 @@ def main():
             atomic_write(queue_path, "[]")
         export_notes_md(st, notes_path, title)
 
+    last_activity = [time.monotonic()]
+    server_meta = {
+        "pid": os.getpid(),
+        "owner_pid": owner_pid,
+        "host": bind_host,
+        "port": bind_port,
+        "idle_timeout": idle_timeout,
+        "started_at": now_iso(),
+    }
+    atomic_write(server_pid_path, json.dumps(server_meta, ensure_ascii=False, indent=2) + "\n")
+
     srv = ThreadingHTTPServer(
         (bind_host, bind_port),
-        make_handler(sess_dir, title, heartbeat_ttl=args.heartbeat_ttl, processing_grace=args.processing_grace),
+        make_handler(
+            sess_dir,
+            title,
+            heartbeat_ttl=args.heartbeat_ttl,
+            processing_grace=args.processing_grace,
+            last_activity=last_activity,
+            server_meta=server_meta,
+        ),
     )
-    print(f"coedit workbench listening on http://{bind_host}:{bind_port}/ (session={sess_dir})", flush=True)
-    srv.serve_forever()
+
+    stop_event = threading.Event()
+
+    def handle_signal(*_args):
+        stop_event.set()
+
+    signal.signal(signal.SIGTERM, handle_signal)
+    signal.signal(signal.SIGINT, handle_signal)
+
+    def lifecycle_watchdog():
+        poll_step = 0.25 if (idle_timeout > 0 and idle_timeout < 5.0) else 0.5
+        while not stop_event.wait(poll_step):
+            if owner_pid and not pid_alive(owner_pid):
+                print(f"coedit workbench shutting down: owner pid {owner_pid} exited", flush=True)
+                srv.shutdown()
+                return
+            if idle_timeout > 0 and (time.monotonic() - last_activity[0]) >= idle_timeout:
+                print(f"coedit workbench shutting down: idle timeout ({idle_timeout}s) reached", flush=True)
+                srv.shutdown()
+                return
+        srv.shutdown()
+
+    wd = threading.Thread(target=lifecycle_watchdog, daemon=True)
+    wd.start()
+
+    print(
+        f"coedit workbench listening on http://{bind_host}:{bind_port}/ "
+        f"(session={sess_dir}, owner_pid={owner_pid}, idle_timeout={idle_timeout}s)",
+        flush=True,
+    )
+    try:
+        srv.serve_forever(poll_interval=0.25)
+    finally:
+        stop_event.set()
+        srv.server_close()
+        try:
+            rec = load_json_file(server_pid_path, {})
+            if isinstance(rec, dict) and rec.get("pid") == os.getpid():
+                server_pid_path.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 if __name__ == "__main__":

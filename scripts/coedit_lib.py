@@ -8,6 +8,7 @@ import json
 import os
 import pathlib
 import re
+import subprocess
 from typing import Any
 
 GLOBAL_CONFIG_PATH = pathlib.Path.home() / ".config" / "coedit" / "config.json"
@@ -72,6 +73,66 @@ def default_config() -> dict[str, Any]:
 
 def now_iso() -> str:
     return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+HOST_CLI_NAMES = {"agy", "claude", "codex", "gemini"}
+
+
+def pid_alive(pid: int | None) -> bool:
+    if pid is None or pid <= 1:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def find_owner_host_pid(start_pid: int | None = None, max_depth: int = 16) -> int | None:
+    """Walk POSIX ancestor processes to locate the owning coding CLI host process."""
+    pid = os.getppid() if start_pid is None else start_pid
+    seen: set[int] = set()
+    for _ in range(max_depth):
+        if pid <= 1 or pid in seen:
+            return None
+        seen.add(pid)
+        try:
+            proc = subprocess.run(
+                ["ps", "-o", "ppid=,comm=", "-p", str(pid)],
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+        except Exception:
+            return None
+        line = proc.stdout.strip()
+        if not line:
+            return None
+        parts = line.split(None, 1)
+        if len(parts) < 2:
+            return None
+        try:
+            ppid = int(parts[0])
+        except ValueError:
+            return None
+        comm_base = pathlib.Path(parts[1].strip()).name.lower()
+        if comm_base in HOST_CLI_NAMES:
+            return pid
+        pid = ppid
+    return None
+
+
+def resolve_owner_pid(owner_pid_arg: int) -> int | None:
+    """Resolve CLI --owner-pid flag: -1=auto-detect host CLI, 0=disabled, >0=explicit PID."""
+    if owner_pid_arg == 0:
+        return None
+    if owner_pid_arg > 0:
+        return owner_pid_arg
+    return find_owner_host_pid()
 
 
 def atomic_write(path: pathlib.Path, content: str) -> None:

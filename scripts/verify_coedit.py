@@ -367,6 +367,140 @@ def main() -> None:
             raise RuntimeError(f"JS guardrail runtime test failed (rc={js_run.returncode}): {js_run.stderr} {js_run.stdout}")
         print("[PASS] apply_edits.py (pipe sanitization + --strict duplicate/memo audit + JS guardrail runtime)")
 
+        # 10. Lifecycle E2E: --owner-pid cascade shutdown + --idle-timeout & server.pid cascade shutdown
+        life_sess = proj / ".coedit" / "sessions" / "draft_lifecycle"
+        shutil.copytree(sess, life_sess)
+        (life_sess / "watcher.heartbeat").unlink(missing_ok=True)
+        (life_sess / "server.pid").unlink(missing_ok=True)
+        (life_sess / "inbox_queue.json").write_text("[]", encoding="utf-8")
+
+        # 10a. Owner PID exit shuts down BOTH server and watcher and removes server.pid
+        port_owner = free_port()
+        dummy_owner = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        srv_owner = subprocess.Popen(
+            [
+                sys.executable,
+                str(SCRIPTS_DIR / "serve_workbench.py"),
+                "--session-dir",
+                str(life_sess),
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(port_owner),
+                "--owner-pid",
+                str(dummy_owner.pid),
+                "--idle-timeout",
+                "60",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        w_owner = subprocess.Popen(
+            [
+                sys.executable,
+                str(SCRIPTS_DIR / "watch_inbox.py"),
+                "--session-dir",
+                str(life_sess),
+                "--interval",
+                "0.1",
+                "--heartbeat-interval",
+                "0.2",
+                "--owner-pid",
+                str(dummy_owner.pid),
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            time.sleep(0.5)
+            assert (life_sess / "server.pid").exists(), "server.pid should be written on startup"
+            with urllib.request.urlopen(f"http://127.0.0.1:{port_owner}/api/health") as resp:
+                hl = json.loads(resp.read().decode("utf-8"))
+                assert hl["server"]["owner_pid"] == dummy_owner.pid
+                assert hl["watcher"]["state"] == "watching" and hl["watcher"]["alive"]
+
+            dummy_owner.terminate()
+            dummy_owner.wait(timeout=3)
+
+            srv_owner.wait(timeout=4)
+            w_owner_out, _ = w_owner.communicate(timeout=4)
+            assert srv_owner.returncode == 0, f"server owner-exit rc={srv_owner.returncode}"
+            assert w_owner.returncode == 0, f"watcher owner-exit rc={w_owner.returncode}"
+            assert not (life_sess / "server.pid").exists(), "server.pid should be removed on shutdown"
+            hb_after_owner = json.loads((life_sess / "watcher.heartbeat").read_text(encoding="utf-8"))
+            assert hb_after_owner["status"] == "stopped", f"Expected stopped heartbeat, got {hb_after_owner}"
+            w_owner_payload = json.loads(w_owner_out)
+            assert w_owner_payload["pending_asks"] == []
+            assert w_owner_payload["shutdown_reason"] in ("owner_exited", "server_stopped")
+        finally:
+            for p in (dummy_owner, srv_owner, w_owner):
+                if p.poll() is None:
+                    p.kill()
+
+        # 10b. Idle timeout (ignoring passive /api/health polls) cascades to server-bound watcher
+        port_idle = free_port()
+        (life_sess / "watcher.heartbeat").unlink(missing_ok=True)
+        (life_sess / "server.pid").unlink(missing_ok=True)
+        srv_idle = subprocess.Popen(
+            [
+                sys.executable,
+                str(SCRIPTS_DIR / "serve_workbench.py"),
+                "--session-dir",
+                str(life_sess),
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(port_idle),
+                "--owner-pid",
+                "0",
+                "--idle-timeout",
+                "0.9",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        w_idle = subprocess.Popen(
+            [
+                sys.executable,
+                str(SCRIPTS_DIR / "watch_inbox.py"),
+                "--session-dir",
+                str(life_sess),
+                "--interval",
+                "0.1",
+                "--heartbeat-interval",
+                "0.2",
+                "--owner-pid",
+                "0",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            time.sleep(0.4)
+            with urllib.request.urlopen(f"http://127.0.0.1:{port_idle}/api/health") as resp:
+                hi = json.loads(resp.read().decode("utf-8"))
+                assert hi["watcher"]["state"] == "watching" and hi["watcher"]["alive"]
+            # Wait past idle-timeout without sending any non-health requests
+            srv_idle.wait(timeout=4)
+            w_idle_out, _ = w_idle.communicate(timeout=4)
+            assert srv_idle.returncode == 0
+            assert w_idle.returncode == 0
+            assert not (life_sess / "server.pid").exists()
+            w_idle_payload = json.loads(w_idle_out)
+            assert w_idle_payload["pending_asks"] == []
+            assert w_idle_payload["shutdown_reason"] == "server_stopped"
+            hb_after_idle = json.loads((life_sess / "watcher.heartbeat").read_text(encoding="utf-8"))
+            assert hb_after_idle["status"] == "stopped"
+        finally:
+            for p in (srv_idle, w_idle):
+                if p.poll() is None:
+                    p.kill()
+        print("[PASS] Lifecycle E2E (--owner-pid cascade shutdown + --idle-timeout & server.pid cascade shutdown)")
+
         print("\nALL COEDIT VERIFICATION CHECKS PASSED.")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

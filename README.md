@@ -136,7 +136,9 @@ sequenceDiagram
 | HTTP | `POST /api/update` · `POST /api/batch` | 문장·문단 수정, 고민 표시, 지적 해소 체크 저장 |
 | HTTP | `POST /api/ask` · `POST /api/thread/clear` | 호스트 CLI 질문 큐 적재 및 스레드 초기화 |
 | 파일 | `state.json` · `notes.md` | 편집·논의 정본 상태 및 자동 생성 마크다운 기록 |
-| 파일 | `inbox_queue.json` · `state.lock` · `watcher.heartbeat` | 질문 전달 큐, 동시성 파일 락, 워처 생존·만료(`watching`/`processing`/`stale`) 하트비트 |
+| 파일 | `inbox_queue.json` · `state.lock` · `watcher.heartbeat` · `server.pid` | 질문 전달 큐, 동시성 파일 락, 워처 생존·만료 하트비트, 서버·호스트 세션 수명 연동 PID |
+
+**브릿지·워처 생명주기:** `serve_workbench.py`와 `watch_inbox.py`는 조상 프로세스에서 호스트 CLI(`agy`, `claude`, `codex`, `gemini`) PID를 자동 감지(`--owner-pid`)해 세션이 종료되면 함께 정리됩니다. 또한 서버는 기본 `3600초`(`--idle-timeout`, `/api/health` 폴링 제외) 유휴 시 자동 종료하며 `server.pid`를 삭제하고, `watch_inbox.py`도 `server.pid` 종료를 감지하면 하트비트를 `stopped`로 마감하고 자동 종료합니다.
 
 </details>
 

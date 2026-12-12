@@ -95,7 +95,7 @@ python3 <SKILL_DIR>/scripts/config_cli.py show --project-dir <WORKSPACE>
    ```bash
    python3 <SKILL_DIR>/scripts/watch_inbox.py --session-dir <SESSION_DIR>
    ```
-2. 감시가 질문 JSON과 함께 종료되면, 호스트 CLI가 `original`, `current_text`, `paragraph_text`, `critiques`, `opinion`, `history`를 직접 읽고 **간결한 검토 의견**과 **바로 넣을 수 있는 수정 제안 문장(`proposed_text`)**을 작성합니다.
+2. 감시가 질문 JSON과 함께 종료되면, `pending_asks`가 비어 있고 `shutdown_reason`이 들어 있는 경우(호스트 또는 서버 종료)는 감시를 재등록하지 않고 종료합니다. 질문이 있으면 호스트 CLI가 `original`, `current_text`, `paragraph_text`, `critiques`, `opinion`, `history`를 직접 읽고 **간결한 검토 의견**과 **바로 넣을 수 있는 수정 제안 문장(`proposed_text`)**을 작성합니다.
 3. 답변을 워크벤치에 게시합니다:
    ```bash
    python3 <SKILL_DIR>/scripts/post_reply.py \
