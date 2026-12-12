@@ -20,14 +20,69 @@
   - `2`개 이상: `merge_reviews.py`가 동일 문장·표현의 중복 지적을 자동으로 **복수 모델 합의(consensus)**로 묶어 우선 표시합니다.
   - 지원 러너: `host-subagent`(호스트 내장 서브에이전트), `claude`(`claude -p`), `codex`(`codex exec`), `command`(임의 CLI 템플릿).
 
-## 워크벤치 구성
+## 핵심 기능
 
-- **좌측 레일:** 문서 목차, 리뷰어 출처·최우선·복수 모델 합의·지적 유형 필터, 키워드·줄번호 검색(`Cmd+K`/`Ctrl+K`), 본문 서체(고딕/명조)·글자 크기 전환.
-- **중앙 원고 뷰:** 문장·표 셀·문단 단위 선택, 지적 어구 하이라이트, 문단별 편집 전환 및 완료 체크.
-- **우측 협업 패널:**
-  1. **모델 지적:** 리뷰어별 지적 사유와 제안 표현 비교, 바로 적용 또는 수정안 불러오기(문단 범위에 걸치는 다중 문장 제안은 문단 편집 모드로 자동 승격, 표 셀 앞뒤 `|` 자동 정리).
-  2. **에이전트 논의 · 제안 받기:** 현재 문장·문단 문맥과 함께 고민·질문을 전송하면 호스트 CLI가 검토 의견과 바로 적용 가능한 제안 문장을 회신.
-  3. **내 수정안 · 확인:** 원문 대비 인라인 diff 실시간 미리보기, 모든 변경·논의 이력을 세션의 `state.json`과 `notes.md`에 자동 저장.
+1. **다중 리뷰어 사전 감사 & 복수 모델 합의 (`chunk_doc.py` · `run_reviewers.py` · `merge_reviews.py`)**
+   - 원고를 줄번호(`[doc:L...]`)가 붙은 청크로 분할합니다(`--skip-heading`으로 참고문헌 등 제외 가능).
+   - `host-subagent`, `claude -p`, `codex exec`, 커스텀 `command` 리뷰어를 병렬 실행하거나, 리뷰어 `0`개로 사전 감사 없이 바로 협업 편집을 시작할 수 있습니다.
+   - 리뷰어가 줄번호를 어긋나게 출력해도 `merge_reviews.py`가 `quote`·`expr`로 원문 전체를 재탐색해 위치를 자동 보정하고, 2개 이상 리뷰어가 같은 지점을 지적하면 **복수 모델 합의(consensus)**로 묶어 우선 표시합니다.
+2. **문장 · 표 셀 · 문단 단위 3단 워크벤치 (`build_workbench.py` · `workbench_template.html`)**
+   - 단일 패스 플레이스홀더 치환으로 원고 본문이나 코드 블록 안의 리터럴 문자열을 손상시키지 않고 자급형 HTML을 빌드합니다.
+   - **좌측 레일:** 문서 목차, 리뷰어 출처·최우선·복수 모델 합의·지적 유형 필터, 키워드·줄번호 검색(`Cmd+K`/`Ctrl+K`), 서체(고딕/명조)·글자 크기 전환.
+   - **중앙 원고 뷰:** 문장(`doc:L12:S1`), 마크다운 표 셀(`doc:L98:C1`), 문단(`doc:L12`) 단위로 전환하며 편집하고, 지적 어구 하이라이트와 문단 완료 체크를 관리합니다.
+   - **우측 협업 패널:** `1. 모델 지적 확인` → `2. 에이전트 논의 · 제안 받기` → `3. 내 수정안 · 인라인 diff 확인`의 3단계 흐름을 제공합니다. 단일 문장 슬롯에 여러 문장을 포괄하는 제안이 들어오면 문단 편집 모드로 자동 승격하고, 표 셀 앞뒤 `|` 구분자를 자동 정리합니다.
+3. **세션 상태 영속화 & 논의 기록 자동 내보내기 (`serve_workbench.py`)**
+   - 모든 문장·문단 수정, 고민 표시, 지적 해소 체크, 에이전트 대화 스레드를 세션 디렉터리의 `state.json`에 즉시 저장하고, 사람이 그대로 읽을 수 있는 마크다운 요약본 `notes.md`를 매 저장마다 동기화합니다.
+4. **안전 감사 & 무손실 마크다운 반영 (`apply_edits.py`)**
+   - 제목(`#`), 목록(`-`, `1.`), 인용(`>`), 각주(`[^1]`), 마크다운 표 구조를 보존한 채 확정된 수정만 원본 줄에 정밀 반영합니다.
+   - `--dry-run --strict`로 문단 내 중복·유사 문장, 표 열 개수 불일치, `(또는 ...)` 같은 괄호 편집 메모 잔존 여부를 사전에 탐지하며, `--in-place` 실행 시 `.coedit.bak` 백업을 자동 생성합니다.
+
+## 브릿지 작동 방식 (브라우저 <-> 호스트 CLI)
+
+`coedit`은 별도 웹소켓 서버, 외부 API 키, CLI 전용 SDK에 의존하지 않습니다. 브라우저 워크벤치와 호스트 CLI(`agy`, `claude`, `codex`, `gemini` 등)를 **세션 디렉터리 안의 파일 기반 큐(`inbox_queue.json`)와 `fcntl` 파일 락(`state.lock`)**으로 연결하는 경량 브릿지 구조를 사용합니다. 덕분에 어떤 AI CLI든 현재 세션의 맥락과 구독 런타임을 그대로 유지한 채 브라우저와 실시간으로 대화할 수 있습니다.
+
+```mermaid
+sequenceDiagram
+    participant U as 브라우저 워크벤치
+    participant S as serve_workbench.py
+    participant F as 세션 파일 큐
+    participant W as watch_inbox.py
+    participant H as 호스트 CLI
+    participant P as post_reply.py
+
+    U->>S: POST /api/ask (문맥 + 사용자 질문)
+    S->>F: state.lock 획득 후 state.json(pending) + inbox_queue.json 적재
+    S-->>U: 200 OK (req_id, pending: true)
+    loop pending 스레드가 있을 때만 1.2s 간격
+        U->>S: GET /api/state
+    end
+    W->>F: inbox_queue.json 감지 (0.35s 간격)
+    W-->>H: 대기 요청 JSON 출력 후 즉시 종료 (exit 0)
+    Note over H: 문맥·지적·대화 이력을 읽고 답변 + proposed_text 작성
+    H->>P: post_reply.py --req-id ... --reply ... --proposed ...
+    P->>F: state.lock 획득 후 응답 기록(pending: false) + 큐 제거 + notes.md 갱신
+    H->>W: watch_inbox.py 재등록 (다음 질문 대기)
+    S-->>U: GET /api/state 응답에 에이전트 답변 + 제안 문장 반영 후 폴링 중단
+```
+
+### 브릿지 단계별 동작
+
+1. **질문 전송 (`POST /api/ask`):** 사용자가 워크벤치에서 의견을 보내면 브라우저는 현재 선택 단위(`key`, `kind`), 원문(`original`), 수정 중인 텍스트(`current_text`), 전체 문단(`paragraph_text`), 해당 위치의 리뷰어 지적(`critiques`), 최근 대화 이력(`history`, 최대 6건)을 함께 전송합니다.
+2. **원자적 상태·큐 기록 (`serve_workbench.py`):** 서버는 `state.lock` 배타적 락 안에서 `state.json`(해당 스레드 `pending: true`), `notes.md`, `inbox_queue.json`을 임시 파일 작성 후 `os.replace`로 원자적 갱신합니다.
+3. **리액티브 기상 (`watch_inbox.py`):** 호스트 CLI가 백그라운드로 걸어 둔 `watch_inbox.py`가 `0.35초` 간격으로 `inbox_queue.json`을 확인하다가 요청이 들어오면 JSON을 stdout으로 출력하고 즉시 종료합니다. 호스트 CLI는 프로세스 종료 알림을 받아 깨어나므로, 에이전트가 유휴 폴링 루프로 토큰을 소비하지 않습니다. (백그라운드 감시가 어려운 CLI에서는 `watch_inbox.py --once`로 수동 조회도 가능합니다.)
+4. **호스트 응답 게시 (`post_reply.py`):** 깨어난 호스트 CLI가 문맥을 검토해 답변과 바로 적용 가능한 `proposed_text`를 작성하고 `post_reply.py`로 게시합니다. 같은 `state.lock` 안에서 `state.json`에 `role: "agent"` 메시지를 기록하고 `pending: false`로 전환한 뒤 `inbox_queue.json`에서 해당 `req_id`를 비웁니다.
+5. **브라우저 동기화 & 폴링 자동 종료:** 브라우저는 `pending` 상태인 스레드가 있을 때만 `1.2초` 간격으로 `GET /api/state`를 호출해 응답과 "바로 적용 / 수정안에 넣기" 버튼을 표시하고, 대기 스레드가 0건이 되면 폴링을 자동으로 멈춥니다.
+
+### 로컬 HTTP API 및 세션 브릿지 파일
+
+| 구분 | 이름 | 역할 |
+| --- | --- | --- |
+| HTTP | `GET /` | 빌드된 자급형 워크벤치 HTML(`web/index.html`) 제공 |
+| HTTP | `GET /api/state` · `GET /api/notes` | 현재 `state.json` 상태 동기화 및 `notes.md` 조회 |
+| HTTP | `POST /api/update` · `POST /api/batch` | 문장·문단 수정, 고민 표시, 지적 해소 체크 저장 |
+| HTTP | `POST /api/ask` · `POST /api/thread/clear` | 호스트 CLI 질문 큐 적재 및 스레드 초기화 |
+| 파일 | `state.json` · `notes.md` | 편집·논의 정본 상태 및 자동 생성 마크다운 기록 |
+| 파일 | `inbox_queue.json` · `state.lock` | 브라우저→호스트 CLI 질문 전달 큐 및 동시성 보호 파일 락 |
 
 ## 요구 사항 및 설치
 
