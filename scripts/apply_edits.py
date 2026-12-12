@@ -15,6 +15,97 @@ sys.path.insert(0, str(SCRIPT_DIR))
 from coedit_lib import atomic_write, load_json_file, split_sentences
 
 
+def sanitize_table_cell(text: str) -> str:
+    cleaned = text.strip()
+    cleaned = re.sub(r"^\s*\|+\s*", "", cleaned)
+    cleaned = re.sub(r"\s*\|+\s*$", "", cleaned)
+    cleaned = re.sub(r"(?<!\\)\|", r"\\|", cleaned)
+    return cleaned.strip()
+
+
+def _word_tokens(text: str) -> set[str]:
+    return set(re.findall(r"[가-힣A-Za-z0-9]{2,}", text.lower()))
+
+
+def _strip_line_prefix(line: str) -> str:
+    for pat in (r"^#{1,6}\s+(.*)$", r"^\s*(?:[-*+]|\d+\.)\s+(.*)$", r"^>\s+(.*)$"):
+        m = re.match(pat, line)
+        if m:
+            return m.group(1)
+    return line
+
+
+def audit_modified_lines(
+    orig_lines: list[str],
+    new_lines: list[str],
+    modified: list[tuple[str, str]],
+) -> list[str]:
+    warnings: list[str] = []
+    memo_re = re.compile(
+        r"\((?:또는\s+[^)]{2,60}|[^)]*(?:합치|통합하|삭제하|옮기|이동하|편이\s*좋)[^)]*)\)"
+    )
+
+    for loc, kind in modified:
+        m = re.search(r":L(\d+)$", loc)
+        if not m:
+            continue
+        idx = int(m.group(1))
+        if idx < 1 or idx > len(orig_lines) or idx > len(new_lines):
+            continue
+        orig = orig_lines[idx - 1]
+        updated = new_lines[idx - 1]
+
+        # 1. Markdown table column count check
+        if orig.strip().startswith("|") and orig.strip().endswith("|"):
+            orig_cols = len(re.split(r"(?<!\\)\|", orig.strip().strip("|")))
+            new_cols = len(re.split(r"(?<!\\)\|", updated.strip().strip("|")))
+            if orig_cols != new_cols:
+                warnings.append(
+                    f"[WARN] {loc}: markdown table column count changed ({orig_cols} -> {new_cols})"
+                )
+
+        # 2. Duplicate / near-duplicate sentences within the same modified paragraph
+        if kind != "table":
+            body = _strip_line_prefix(updated)
+            sents = [stext.strip() for _, _, stext, _ in split_sentences(body) if len(stext.strip()) >= 8]
+            flagged_dup = False
+            for i in range(len(sents)):
+                if flagged_dup:
+                    break
+                clean_i = re.sub(r"(?:\[\^\d+\])+$", "", sents[i]).strip()
+                norm_i = re.sub(r"\s+", " ", clean_i)
+                tok_i = _word_tokens(clean_i)
+                for j in range(i + 1, len(sents)):
+                    clean_j = re.sub(r"(?:\[\^\d+\])+$", "", sents[j]).strip()
+                    norm_j = re.sub(r"\s+", " ", clean_j)
+                    if len(norm_i) >= 8 and norm_i == norm_j:
+                        warnings.append(
+                            f"[WARN] {loc}: duplicate sentence detected in modified paragraph"
+                        )
+                        flagged_dup = True
+                        break
+                    tok_j = _word_tokens(clean_j)
+                    if len(tok_i) >= 4 and len(tok_j) >= 4:
+                        inter = len(tok_i & tok_j)
+                        union = len(tok_i | tok_j)
+                        if union and (inter / union) >= 0.72:
+                            warnings.append(
+                                f"[WARN] {loc}: near-duplicate sentences detected (possible multi-sentence suggestion in single-sentence slot)"
+                            )
+                            flagged_dup = True
+                            break
+
+        # 3. Editorial parenthetical memo / alternative leak
+        orig_memos = set(memo_re.findall(orig))
+        for hit in memo_re.findall(updated):
+            if hit not in orig_memos:
+                warnings.append(
+                    f"[WARN] {loc}: possible editorial memo/alternative left in text: {hit}"
+                )
+
+    return warnings
+
+
 def preserve_prefix(orig_line: str, new_body: str) -> str:
     for pat in (r"^(#{1,6}\s+)", r"^(\s*(?:[-*+]|\d+\.)\s+)", r"^(>\s+)"):
         m = re.match(pat, orig_line)
@@ -84,7 +175,7 @@ def apply_edits_to_lines(lines: list[str], st: dict, doc_id: str) -> tuple[list[
             for ci in range(len(cells)):
                 ck = f"C{ci + 1}"
                 if ck in s_map:
-                    cells[ci] = s_map[ck]["text"]
+                    cells[ci] = sanitize_table_cell(s_map[ck]["text"])
                     changed = True
             updated = "| " + " | ".join(cells) + " |"
             if changed and updated != line:
@@ -129,6 +220,7 @@ def main():
     ap.add_argument("--output", default="", help="Write patched result to a new file path")
     ap.add_argument("--in-place", action="store_true", help="Overwrite target doc (creates .coedit.bak backup)")
     ap.add_argument("--dry-run", action="store_true", help="Preview unified diff without writing files")
+    ap.add_argument("--strict", action="store_true", help="Exit non-zero if post-edit safety warnings are found")
     args = ap.parse_args()
 
     sess_dir = pathlib.Path(args.session_dir).resolve()
@@ -150,6 +242,12 @@ def main():
     for loc, kind in modified:
         print(f"  - {loc} ({kind})")
 
+    warnings = audit_modified_lines(orig_lines, new_lines, modified)
+    if warnings:
+        print(f"\nSafety warnings ({len(warnings)}):")
+        for w in warnings:
+            print(f"  {w}")
+
     if args.dry_run or (not args.output and not args.in_place):
         diff = difflib.unified_diff(
             orig_lines,
@@ -164,7 +262,13 @@ def main():
             print("\n" + "\n".join(diff_lines))
         if not args.dry_run:
             print("\n(Dry preview only: pass --output <path> or --in-place to write changes.)")
+        if args.strict and warnings:
+            sys.exit(2)
         return
+
+    if args.strict and warnings:
+        print("Aborted due to --strict safety warnings.", file=sys.stderr)
+        sys.exit(2)
 
     if args.output:
         out_path = pathlib.Path(args.output).resolve()

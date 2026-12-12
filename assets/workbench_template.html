@@ -2114,11 +2114,46 @@ function preserveFootnotes(curText, nextText) {
   return out;
 }
 
-function computeAppliedText(curText, a, rid, isPara) {
+function sanitizeTableCellText(txt) {
+  return String(txt || '').trim().replace(/^\s*\|+\s*/, '').replace(/\s*\|+\s*$/, '').trim();
+}
+
+function splitRoughSentences(txt) {
+  return String(txt || '').trim().split(/(?<=[.?!])\s+/).map(s => s.trim()).filter(Boolean);
+}
+
+function sentTokenSet(txt) {
+  const m = String(txt || '').toLowerCase().match(/[가-힣a-z0-9]{2,}/g);
+  return new Set(m || []);
+}
+
+function suggestionNeedsParagraphScope(cleanSug, paraOrig, sentOrig) {
+  const sugSents = splitRoughSentences(cleanSug);
+  const paraSents = splitRoughSentences(paraOrig);
+  if (sugSents.length < 2 || paraSents.length < 2) return false;
+  const normSent = String(sentOrig || '').replace(/\s+/g, ' ').trim();
+  const siblings = paraSents.filter(s => s.replace(/\s+/g, ' ').trim() !== normSent);
+  for (const sug of sugSents) {
+    const tSug = sentTokenSet(sug);
+    if (tSug.size < 3) continue;
+    for (const sib of siblings) {
+      const tSib = sentTokenSet(sib);
+      if (tSib.size < 3) continue;
+      let inter = 0;
+      tSug.forEach(tok => { if (tSib.has(tok)) inter++; });
+      const overlap = inter / Math.min(tSug.size, tSib.size);
+      if (overlap >= 0.5) return true;
+    }
+  }
+  return cleanSug.length > String(sentOrig || '').length * 1.45;
+}
+
+function computeAppliedText(curText, a, rid, isPara, isCell) {
   const box = a && a.reviews && a.reviews[rid];
   if (!box || !box.suggestion) return curText;
   let cleanSug = box.suggestion.trim();
   if (cleanSug.includes(' / ')) cleanSug = cleanSug.split(' / ')[0].trim();
+  if (isCell) cleanSug = sanitizeTableCellText(cleanSug);
   const expr = (box.expr || '').trim();
   const span = (a.span_text || '').trim();
   const quote = (box.quote || a.quote || '').trim();
@@ -2128,10 +2163,20 @@ function computeAppliedText(curText, a, rid, isPara) {
   if (expr && curText.includes(expr) && (!sugEndsSent || (cleanSug.length < curText.length * 0.72 && expr.length < curText.length * 0.72))) {
     res = curText.replace(expr, cleanSug);
   } else if (isPara) {
-    if (span && curText.includes(span)) res = curText.replace(span, cleanSug);
-    else if (quote && curText.includes(quote)) res = curText.replace(quote, cleanSug);
-    else if (expr && curText.includes(expr)) res = curText.replace(expr, cleanSug);
+    const sugSents = splitRoughSentences(cleanSug);
+    const curSents = splitRoughSentences(curText);
+    const spanSents = splitRoughSentences(span || quote);
+    if (sugSents.length >= 2 && curSents.length >= 2 && spanSents.length <= 1 && suggestionNeedsParagraphScope(cleanSug, curText, span || quote)) {
+      res = cleanSug;
+    } else if (span && curText.includes(span)) {
+      res = curText.replace(span, cleanSug);
+    } else if (quote && curText.includes(quote)) {
+      res = curText.replace(quote, cleanSug);
+    } else if (expr && curText.includes(expr)) {
+      res = curText.replace(expr, cleanSug);
+    }
   }
+  if (isCell) res = sanitizeTableCellText(res);
   return preserveFootnotes(curText, res);
 }
 
@@ -2332,20 +2377,41 @@ function wireWorkbench() {
     });
   });
 
+  const loadPromotedParagraphRevision = (loc, nextText) => {
+    ui.mode = 'paragraph';
+    ui.selectedLoc = loc;
+    editingUnitMap[loc] = true;
+    renderPanel();
+    const ta = document.getElementById('edArea');
+    if (!ta) return;
+    ta.value = nextText;
+    ta.dispatchEvent(new Event('input'));
+    document.getElementById('revisionSection')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    ta.focus();
+  };
+
   document.querySelectorAll('.instant-apply-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const a = ANN_MAP[btn.dataset.ann];
       const rid = btn.dataset.instantSrc;
       if (!a || !a.reviews || !a.reviews[rid]) return;
       let targetKind = kind, targetKey = key, targetMeta = meta;
-      if (isSent && a.span_text && a.span_text.length > meta.original.length + 10 && PARAS[a.loc]) {
+      const rawSug = (a.reviews[rid].suggestion || '').trim();
+      const promoteForSpan = isSent && a.span_text && a.span_text.length > meta.original.length + 10 && PARAS[a.loc];
+      const promoteForMulti = isSent && !/:C\d+$/.test(key) && PARAS[a.loc] && suggestionNeedsParagraphScope(rawSug, PARAS[a.loc].original, meta.original);
+      if (promoteForSpan || promoteForMulti) {
         targetKind = 'paragraph'; targetKey = a.loc; targetMeta = PARAS[a.loc];
         ui.mode = 'paragraph'; ui.selectedLoc = a.loc;
       }
-      delete editingUnitMap[targetKey];
+      const isCell = targetKind === 'sentence' && /:C\d+$/.test(targetKey);
       const curRec = (targetKind === 'sentence' ? userState.sentences[targetKey] : userState.paragraphs[targetKey]) || {};
       const curText = (typeof curRec.edited_text === 'string') ? curRec.edited_text : targetMeta.original;
-      const nextText = computeAppliedText(curText, a, rid, targetKind === 'paragraph');
+      const nextText = computeAppliedText(curText, a, rid, targetKind === 'paragraph', isCell);
+      if (promoteForMulti) {
+        loadPromotedParagraphRevision(a.loc, nextText);
+        return;
+      }
+      delete editingUnitMap[targetKey];
       saveBatch([
         { kind: targetKind, key: targetKey, data: { edited_text: nextText, applied_from: rid, loc: targetMeta.loc, section: targetMeta.section, original: targetMeta.original } },
         { kind: 'annotation', key: a.id, data: { resolved: true, applied_from: rid, loc: a.loc, title: a.title } }
@@ -2360,8 +2426,16 @@ function wireWorkbench() {
       const a = ANN_MAP[btn.dataset.ann];
       const rid = btn.dataset.applySrc;
       if (!a || !a.reviews || !a.reviews[rid]) return;
+      const rawSug = (a.reviews[rid].suggestion || '').trim();
+      const isCell = isSent && /:C\d+$/.test(key);
+      if (isSent && !isCell && PARAS[a.loc] && suggestionNeedsParagraphScope(rawSug, PARAS[a.loc].original, meta.original)) {
+        const pRec = userState.paragraphs[a.loc] || {};
+        const pBase = (typeof pRec.edited_text === 'string') ? pRec.edited_text : PARAS[a.loc].original;
+        loadPromotedParagraphRevision(a.loc, computeAppliedText(pBase, a, rid, true, false));
+        return;
+      }
       const baseText = document.getElementById('edArea') ? document.getElementById('edArea').value : savedText;
-      loadIntoRevision(computeAppliedText(baseText, a, rid, !isSent));
+      loadIntoRevision(computeAppliedText(baseText, a, rid, !isSent, isCell));
     });
   });
 }

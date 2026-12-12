@@ -95,9 +95,11 @@ def main() -> None:
         run_py("config_cli.py", "--scope", "project", "--project-dir", str(proj), "add-reviewer", "--id", "rev_b", "--label", "Reviewer B", "--runner", "command", "--cmd-template", "echo '{}' > {output_file}")
         run_py("config_cli.py", "--scope", "project", "--project-dir", str(proj), "set-ui", "--font", "gothic", "--size", "sm")
         cfg_out = json.loads(run_py("config_cli.py", "--project-dir", str(proj), "show"))
+        cfg_out_after = json.loads(run_py("config_cli.py", "show", "--project-dir", str(proj)))
         assert cfg_out["effective_config"]["host"]["cli"] == "agy"
+        assert cfg_out_after["effective_config"]["host"]["cli"] == "agy"
         assert len(cfg_out["effective_config"]["reviewers"]) == 2
-        print("[PASS] config_cli.py")
+        print("[PASS] config_cli.py (pre & post subcommand --project-dir)")
 
         # 3. Chunking
         sess = proj / ".coedit" / "sessions" / "draft"
@@ -209,7 +211,7 @@ def main() -> None:
                     }},
                     {"kind": "sentence", "key": "doc:L13:C2", "data": {
                         "original": "표 셀 문장도 수정 가능하다.",
-                        "edited_text": "표 셀도 바로 고칠 수 있다.",
+                        "edited_text": "표 셀도 바로 고칠 수 있다. |",
                         "loc": "doc:L13", "section": "1. 서론",
                     }},
                     {"kind": "annotation", "key": "C001", "data": {"resolved": True, "loc": "doc:L5", "title": "거버넌스된 개방"}},
@@ -226,15 +228,52 @@ def main() -> None:
             srv.terminate()
             srv.wait(timeout=3)
 
-        # 7. apply_edits.py
-        dry = run_py("apply_edits.py", "--session-dir", str(sess), "--dry-run")
+        # 7. apply_edits.py (clean apply + table pipe sanitization + strict warning guardrails)
+        dry = run_py("apply_edits.py", "--session-dir", str(sess), "--dry-run", "--strict")
         assert "doc:L5 (sentence)" in dry and "doc:L13 (table)" in dry
         out_doc = proj / "draft_coedited.md"
-        run_py("apply_edits.py", "--session-dir", str(sess), "--output", str(out_doc))
+        run_py("apply_edits.py", "--session-dir", str(sess), "--output", str(out_doc), "--strict")
         patched = out_doc.read_text(encoding="utf-8")
         assert "이 문장은 관리된 개방과 `__CONFIG_JSON__` 리터럴을 함께 다룬다. 두 번째 문장이다.[^1]" in patched
         assert "| 항목 A | 표 셀도 바로 고칠 수 있다. |" in patched
-        print("[PASS] apply_edits.py")
+        assert "| |" not in patched
+
+        # 8. Negative regression: duplicate sentence & parenthetical editorial memo must fail --strict
+        bad_sess = proj / ".coedit" / "sessions" / "draft_bad"
+        shutil.copytree(sess, bad_sess)
+        bad_state_path = bad_sess / "state.json"
+        bad_st = json.loads(bad_state_path.read_text(encoding="utf-8"))
+        bad_st["sentences"]["doc:L5:S1"]["edited_text"] = (
+            "이 문장은 관리된 개방과 `__CONFIG_JSON__` 리터럴을 함께 다룬다. "
+            "두 번째 문장이다(또는 다른 표현). 두 번째 문장이다."
+        )
+        bad_state_path.write_text(json.dumps(bad_st, ensure_ascii=False, indent=2), encoding="utf-8")
+        bad_proc = subprocess.run(
+            [sys.executable, str(SCRIPTS_DIR / "apply_edits.py"), "--session-dir", str(bad_sess), "--dry-run", "--strict"],
+            capture_output=True,
+            text=True,
+        )
+        assert bad_proc.returncode == 2, f"Expected --strict failure (rc=2), got {bad_proc.returncode}:\n{bad_proc.stdout}"
+        assert "duplicate sentence" in bad_proc.stdout
+        assert "editorial memo" in bad_proc.stdout
+
+        # 9. Workbench JS helper runtime verification (table pipe strip + multi-sentence promotion)
+        js_m = re.search(r"(function sanitizeTableCellText\(.*?function computeAppliedText\(.*?\n\})", html_full, re.S)
+        assert js_m, "Missing guardrail helpers in built workbench HTML"
+        node_test = (
+            js_m.group(1)
+            + "\n"
+            + "if (sanitizeTableCellText('셀 값 |') !== '셀 값') process.exit(11);\n"
+            + "const para = '첫 문장입니다. 둘째 문장은 핵심 조건을 설명합니다. 셋째 문장은 결론입니다.';\n"
+            + "const sug = '둘째 문장은 핵심 조건을 설명합니다. 셋째 문장을 더 구체화한 결론입니다.';\n"
+            + "if (!suggestionNeedsParagraphScope(sug, para, '셋째 문장은 결론입니다.')) process.exit(12);\n"
+            + "if (suggestionNeedsParagraphScope('짧은 단일 문장 수정입니다.', para, '첫 문장입니다.')) process.exit(13);\n"
+            + "console.log('JS_GUARDRAIL_OK');\n"
+        )
+        js_run = subprocess.run(["node", "-e", node_test], capture_output=True, text=True)
+        if js_run.returncode != 0 or "JS_GUARDRAIL_OK" not in js_run.stdout:
+            raise RuntimeError(f"JS guardrail runtime test failed (rc={js_run.returncode}): {js_run.stderr} {js_run.stdout}")
+        print("[PASS] apply_edits.py (pipe sanitization + --strict duplicate/memo audit + JS guardrail runtime)")
 
         print("\nALL COEDIT VERIFICATION CHECKS PASSED.")
     finally:

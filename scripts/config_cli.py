@@ -159,29 +159,33 @@ def cmd_set_ui(args):
 
 
 def main():
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--scope", choices=["global", "project"], default=argparse.SUPPRESS)
+    common.add_argument("--project-dir", default=argparse.SUPPRESS)
+
     ap = argparse.ArgumentParser(description="Manage coedit configuration")
     ap.add_argument("--scope", choices=["global", "project"], default="global")
     ap.add_argument("--project-dir", default="")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p_show = sub.add_parser("show", help="Show effective configuration")
+    p_show = sub.add_parser("show", parents=[common], help="Show effective configuration")
     p_show.add_argument("--session-dir", default="")
     p_show.set_defaults(func=cmd_show)
 
-    p_init = sub.add_parser("init", help="Initialize configuration file")
+    p_init = sub.add_parser("init", parents=[common], help="Initialize configuration file")
     p_init.add_argument("--host", default="agy")
     p_init.add_argument("--server-host", default="")
     p_init.add_argument("--port", type=int, default=0)
     p_init.add_argument("--force", action="store_true")
     p_init.set_defaults(func=cmd_init)
 
-    p_host = sub.add_parser("set-host", help="Set default host CLI")
+    p_host = sub.add_parser("set-host", parents=[common], help="Set default host CLI")
     p_host.add_argument("cli", help="Host CLI id (agy, claude, codex, gemini, custom)")
     p_host.add_argument("--label", default="")
     p_host.add_argument("--reply-mode", default="")
     p_host.set_defaults(func=cmd_set_host)
 
-    p_add = sub.add_parser("add-reviewer", help="Add or update a reviewer model")
+    p_add = sub.add_parser("add-reviewer", parents=[common], help="Add or update a reviewer model")
     p_add.add_argument("--id", required=True, help="Short unique id (e.g. fable, astra, gemini)")
     p_add.add_argument("--label", default="", help="Display label in workbench UI")
     p_add.add_argument(
@@ -198,19 +202,19 @@ def main():
     p_add.add_argument("--disabled", action="store_true")
     p_add.set_defaults(func=cmd_add_reviewer)
 
-    p_rm = sub.add_parser("remove-reviewer", help="Remove a reviewer by id")
+    p_rm = sub.add_parser("remove-reviewer", parents=[common], help="Remove a reviewer by id")
     p_rm.add_argument("id")
     p_rm.set_defaults(func=cmd_remove_reviewer)
 
-    p_clr = sub.add_parser("clear-reviewers", help="Remove all reviewers")
+    p_clr = sub.add_parser("clear-reviewers", parents=[common], help="Remove all reviewers")
     p_clr.set_defaults(func=cmd_clear_reviewers)
 
-    p_srv = sub.add_parser("set-server", help="Configure workbench bind host/port")
+    p_srv = sub.add_parser("set-server", parents=[common], help="Configure workbench bind host/port")
     p_srv.add_argument("--host", default="")
     p_srv.add_argument("--port", type=int, default=0)
     p_srv.set_defaults(func=cmd_set_server)
 
-    p_ui = sub.add_parser("set-ui", help="Configure default font/size/chips")
+    p_ui = sub.add_parser("set-ui", parents=[common], help="Configure default font/size/chips")
     p_ui.add_argument("--font", choices=["gothic", "serif"], default="")
     p_ui.add_argument("--size", choices=["sm", "md", "lg"], default="")
     p_ui.add_argument("--chips", default="", help="Comma-separated quick discussion chips")
